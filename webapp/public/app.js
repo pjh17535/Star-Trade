@@ -13,7 +13,7 @@ const state = {
 // ---------- i18n ----------
 const T = {
   en: {
-    nav: ['Home', 'Services', 'Wallet', 'Whitepaper', 'Docs'],
+    nav: ['Home', 'Services', 'My Destiny', 'Whitepaper', 'Docs'],
     heroKicker: 'AI Agents · On-chain settlement · Arc',
     heroTitle1: 'Guidance from', heroTitle2: 'eight AI agents',
     heroLead: 'StarTrade is a marketplace of specialised AI agents — BaZi fortune, market analysis, Western astrology, trading signals. Pay once on Arc, receive a polished report you can keep.',
@@ -23,10 +23,11 @@ const T = {
     price: 'Price', open: 'Open', perReading: 'per reading',
     servicesTitle: 'The eight agents', servicesSub: 'What each agent does, how it works, and what it needs from you',
     inputNeeded: 'Input needed', features: 'What you get', how: 'How it works', deliverableLang: 'Report language',
-    walletTitle: 'Your wallet', walletSub: 'Connection, activity and delivered documents',
+    walletTitle: 'My Destiny', walletSub: 'Your connected wallet, balances, activity and delivered documents',
     notConnected: 'No wallet connected', notConnectedSub: 'Connect a wallet and sign a message to open your personal page. Signing is free and does not send a transaction.',
     connectBtn: 'Connect wallet', disconnect: 'Disconnect',
     statsOrders: 'Orders', statsDocs: 'Documents', statsPaid: 'Paid', statsAddress: 'Address',
+    balanceUsdc: 'USDC balance', balanceNative: 'Native (gas)',
     activity: 'Activity', documents: 'Delivered documents', noActivity: 'No orders yet. Pick a service from the home page.',
     noDocs: 'Delivered documents will appear here.',
     viewDoc: 'Open', download: 'Download', downloadPdf: 'Download PDF', openLink: 'Open document', copy: 'Copy', copied: 'Copied',
@@ -50,7 +51,7 @@ const T = {
     usdcNeeded: 'You need Arc Testnet USDC (also used for gas).',
   },
   zh: {
-    nav: ['首页', '服务', '钱包', '白皮书', '文档'],
+    nav: ['首页', '服务', '我的命盘', '白皮书', '文档'],
     heroKicker: 'AI 智能体 · 链上结算 · Arc',
     heroTitle1: '来自八位', heroTitle2: 'AI 命理与市场顾问',
     heroLead: 'StarTrade 是专业 AI 智能体市场——八字命理、行情分析、西占星盘、交易信号。在 Arc 上支付一次，获得一份可长期保存的精致报告。',
@@ -60,10 +61,11 @@ const T = {
     price: '价格', open: '进入', perReading: '每次解读',
     servicesTitle: '八项智能体服务', servicesSub: '每项服务做什么、如何实现、需要哪些输入',
     inputNeeded: '所需输入', features: '交付内容', how: '实现原理', deliverableLang: '报告语言',
-    walletTitle: '我的钱包', walletSub: '连接状态、交互记录与交付文档',
+    walletTitle: '我的命盘', walletSub: '钱包状态、余额、交互记录与交付文档',
     notConnected: '尚未连接钱包', notConnectedSub: '连接钱包并签名即可打开个人页面。签名免费，不会发起交易。',
     connectBtn: '连接钱包', disconnect: '断开连接',
     statsOrders: '订单数', statsDocs: '文档数', statsPaid: '已支付', statsAddress: '地址',
+    balanceUsdc: 'USDC 余额', balanceNative: '原生币（gas）',
     activity: '交互记录', documents: '交付文档', noActivity: '暂无订单。请从首页选择一项服务。',
     noDocs: '交付的文档会显示在这里。',
     viewDoc: '打开', download: '下载', downloadPdf: '下载 PDF', openLink: '打开文档', copy: '复制', copied: '已复制',
@@ -227,49 +229,54 @@ function openDeliverableModal(d, { auto = false } = {}) {
 }
 
 // ---------- visuals ----------
+const cornerNode = (svc, glyph, x, y, stroke, fill) => `
+    <g class="corner-svc" data-svc="${svc.id}" transform="translate(${x} ${y})">
+      <circle r="46" fill="rgba(9,15,26,.92)" stroke="${stroke}" stroke-width="1.6"/>
+      <circle class="halo" r="46" fill="none" stroke="${stroke}" stroke-width="1" opacity=".0"/>
+      <text y="6" text-anchor="middle" font-size="38" fill="${fill}" font-family="serif">${glyph}</text>
+      <text y="70" text-anchor="middle" font-size="15" fill="#e9eef7" font-family="sans-serif" font-weight="600">${esc(L(svc.name))}</text>
+      <text y="90" text-anchor="middle" font-size="12" fill="#8fa0b8" font-family="sans-serif">${esc(svc.price.display)} USDC · click</text>
+    </g>`;
+
 const BAGUA_SVG = `
-<svg viewBox="0 0 400 380" xmlns="http://www.w3.org/2000/svg" aria-label="Bagua">
+<svg viewBox="0 0 400 390" xmlns="http://www.w3.org/2000/svg" aria-label="Bagua">
   <defs>
-    <radialGradient id="bgGlow" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#e8b14b" stop-opacity=".28"/><stop offset="70%" stop-color="#e8b14b" stop-opacity=".04"/><stop offset="100%" stop-color="#e8b14b" stop-opacity="0"/></radialGradient>
+    <radialGradient id="bgGlow" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#e8b14b" stop-opacity=".3"/><stop offset="70%" stop-color="#e8b14b" stop-opacity=".04"/><stop offset="100%" stop-color="#e8b14b" stop-opacity="0"/></radialGradient>
   </defs>
-  <circle cx="200" cy="190" r="165" fill="url(#bgGlow)"/>
+  <circle cx="200" cy="190" r="180" fill="url(#bgGlow)"/>
   <g class="bagua-ring">
-    <circle cx="200" cy="190" r="150" fill="none" stroke="rgba(232,177,75,.22)" stroke-width="1"/>
-    <circle cx="200" cy="190" r="112" fill="none" stroke="rgba(232,177,75,.16)" stroke-width="1"/>
-    ${[0,45,90,135,180,225,270,315].map((a) => `<g transform="rotate(${a} 200 190)"><line x1="200" y1="40" x2="200" y2="70" stroke="rgba(232,177,75,.25)" stroke-width="1"/></g>`).join('')}
+    <circle cx="200" cy="190" r="120" fill="none" stroke="rgba(232,177,75,.28)" stroke-width="1.2"/>
+    <circle cx="200" cy="190" r="92" fill="none" stroke="rgba(232,177,75,.16)" stroke-width="1"/>
+    <circle cx="200" cy="190" r="152" fill="none" stroke="rgba(232,177,75,.14)" stroke-width="1" stroke-dasharray="1 9"/>
+    ${[0,45,90,135,180,225,270,315].map((a) => `<g transform="rotate(${a} 200 190)"><line x1="200" y1="34" x2="200" y2="70" stroke="rgba(232,177,75,.3)" stroke-width="1"/></g>`).join('')}
   </g>
   <g class="bagua-ring-rev">
-    <circle cx="200" cy="190" r="132" fill="none" stroke="rgba(154,123,255,.15)" stroke-width="1" stroke-dasharray="2 6"/>
+    <circle cx="200" cy="190" r="106" fill="none" stroke="rgba(154,123,255,.18)" stroke-width="1" stroke-dasharray="2 6"/>
   </g>
-  <circle cx="200" cy="190" r="58" fill="rgba(10,18,32,.9)" stroke="rgba(232,177,75,.4)" stroke-width="1.2"/>
-  <path d="M200 132a58 58 0 0 1 0 116a29 29 0 0 1 0-58a29 29 0 0 0 0-58z" fill="rgba(232,177,75,.16)"/>
-  <circle cx="200" cy="161" r="5" fill="rgba(232,177,75,.55)"/><circle cx="200" cy="219" r="5" fill="rgba(10,18,32,.95)" stroke="rgba(232,177,75,.35)"/>
-  <text x="200" y="196" text-anchor="middle" font-size="13" fill="rgba(232,177,75,.7)" font-family="serif">☯</text>
-  ${[['qian', 200, 62, '☰'], ['kan', 318, 130, '☵'], ['li', 318, 250, '☲'], ['kun', 200, 318, '☷']].map(([id, x, y, g]) => `
-    <g class="gua" data-gua="${id}" transform="translate(${x} ${y})">
-      <circle r="34" fill="rgba(16,26,44,.9)" stroke="rgba(232,177,75,.35)" stroke-width="1.2"/>
-      <text y="10" text-anchor="middle" font-size="30" fill="#f7d488" font-family="serif">${g}</text>
-    </g>`).join('')}
+  <circle cx="200" cy="190" r="52" fill="rgba(10,18,32,.92)" stroke="rgba(232,177,75,.45)" stroke-width="1.2"/>
+  <path d="M200 138a52 52 0 0 1 0 104a26 26 0 0 1 0-52a26 26 0 0 0 0-52z" fill="rgba(232,177,75,.18)"/>
+  <circle cx="200" cy="164" r="5" fill="rgba(232,177,75,.6)"/><circle cx="200" cy="216" r="5" fill="rgba(10,18,32,.95)" stroke="rgba(232,177,75,.35)"/>
+  ${[['qian','☰',84,76],['kan','☵',316,76],['li','☲',84,304],['kun','☷',316,304]].map(([id,gl,x,y]) => {
+    const svc = state.services.find((z) => z.id === id); return svc ? cornerNode(svc, gl, x, y, 'rgba(232,177,75,.5)', '#f7d488') : '';
+  }).join('')}
 </svg>`;
 
 const CONSTELLATION_SVG = `
-<svg viewBox="0 0 400 380" xmlns="http://www.w3.org/2000/svg" aria-label="Constellation">
+<svg viewBox="0 0 400 390" xmlns="http://www.w3.org/2000/svg" aria-label="Constellation">
   <defs>
-    <radialGradient id="skyGlow" cx="50%" cy="45%" r="55%"><stop offset="0%" stop-color="#9a7bff" stop-opacity=".25"/><stop offset="70%" stop-color="#59d3ff" stop-opacity=".05"/><stop offset="100%" stop-color="#59d3ff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="skyGlow" cx="50%" cy="45%" r="55%"><stop offset="0%" stop-color="#9a7bff" stop-opacity=".28"/><stop offset="70%" stop-color="#59d3ff" stop-opacity=".05"/><stop offset="100%" stop-color="#59d3ff" stop-opacity="0"/></radialGradient>
   </defs>
-  <circle cx="200" cy="185" r="168" fill="url(#skyGlow)"/>
-  <g class="bagua-ring-rev"><ellipse cx="200" cy="185" rx="160" ry="72" fill="none" stroke="rgba(154,123,255,.28)" stroke-width="1" stroke-dasharray="4 6"/></g>
-  <g class="bagua-ring"><ellipse cx="200" cy="185" rx="112" ry="152" fill="none" stroke="rgba(89,211,255,.2)" stroke-width="1"/></g>
-  ${Array.from({ length: 34 }, (_, i) => { const x = 30 + (i * 97) % 340, y = 24 + (i * 53) % 330; return `<circle class="star-dot" cx="${x}" cy="${y}" r="${1 + (i % 3) * 0.5}" fill="#d9e7ff" opacity=".6" style="animation-delay:${(i % 7) * 0.4}s"/>`; }).join('')}
+  <circle cx="200" cy="185" r="180" fill="url(#skyGlow)"/>
+  <g class="bagua-ring-rev"><ellipse cx="200" cy="185" rx="168" ry="78" fill="none" stroke="rgba(154,123,255,.3)" stroke-width="1" stroke-dasharray="4 6"/></g>
+  <g class="bagua-ring"><ellipse cx="200" cy="185" rx="118" ry="160" fill="none" stroke="rgba(89,211,255,.22)" stroke-width="1"/></g>
+  ${Array.from({ length: 42 }, (_, i) => { const x = 24 + (i * 97) % 352, y = 18 + (i * 53) % 340; return `<circle class="star-dot" cx="${x}" cy="${y}" r="${1 + (i % 3) * 0.5}" fill="#d9e7ff" opacity=".55" style="animation-delay:${(i % 7) * 0.4}s"/>`; }).join('')}
   <g class="const-glow" style="transform-origin:200px 185px">
-    <path class="const-line" d="M200 62 L318 130 L318 250 L200 318 L82 250 L82 130 Z"/>
-    <path class="const-line" d="M200 62 L200 318 M82 130 L318 250 M318 130 L82 250"/>
+    <path class="const-line" d="M84 76 L316 76 L316 304 L84 304 Z"/>
+    <path class="const-line" d="M84 76 L316 304 M316 76 L84 304"/>
   </g>
-  ${[['aries', 200, 62, '♈'], ['leo', 318, 130, '♌'], ['scorpio', 318, 250, '♏'], ['pisces', 200, 318, '♓']].map(([id, x, y, g]) => `
-    <g class="star" data-star="${id}" transform="translate(${x} ${y})">
-      <circle r="34" fill="rgba(16,26,44,.9)" stroke="rgba(154,123,255,.45)" stroke-width="1.2"/>
-      <text y="10" text-anchor="middle" font-size="30" fill="#c9b8ff" font-family="serif">${g}</text>
-    </g>`).join('')}
+  ${[['aries','♈',84,76],['leo','♌',316,76],['scorpio','♏',84,304],['pisces','♓',316,304]].map(([id,gl,x,y]) => {
+    const svc = state.services.find((z) => z.id === id); return svc ? cornerNode(svc, gl, x, y, 'rgba(154,123,255,.55)', '#c9b8ff') : '';
+  }).join('')}
 </svg>`;
 
 // ---------- pages ----------
@@ -313,7 +320,7 @@ function homePage() {
         <h1>${t('heroTitle1')}<br><span class="g">${t('heroTitle2')}</span></h1>
         <p class="lead">${t('heroLead')}</p>
         <div class="hero-cta">
-          <a class="btn primary" href="#services" onclick="document.getElementById('svc').scrollIntoView({behavior:'smooth'});return false;">${t('explore')}</a>
+          <a class="btn primary" href="/services" data-nav>${t('explore')} →</a>
           ${state.wallet && state.me ? `<a class="btn ghost" href="/wallet" data-nav>${t('walletTitle')}</a>` : `<button class="btn ghost" data-act="connect">${t('connect')}</button>`}
         </div>
       </div>
@@ -343,14 +350,6 @@ function homePage() {
           <div class="zone-visual" id="viz-en">${CONSTELLATION_SVG}</div>
         </div>
       </div>
-      <div class="svc-cards" style="margin-top:18px">
-        ${state.services.map((s) => `<a class="svc-card" href="/agent/${s.id}" data-nav data-svc="${s.id}">
-          <div class="glyph">${GLYPHS[s.glyph] || '✦'}</div>
-          <span class="p">${esc(L(s.price.display))} USDC</span>
-          <h4>${esc(L(s.name))}</h4>
-          <div class="zh">${esc(state.lang === 'zh' ? s.name.en : s.name.zh)}</div>
-        </a>`).join('')}
-      </div>
     </section>
   </div>
   <div class="tip" id="svc-tip"></div>`;
@@ -368,8 +367,8 @@ function bindHome() {
     tip.style.left = x + 'px'; tip.style.top = y + 'px';
   };
   const hide = () => tip && tip.classList.remove('show');
-  $$('.gua,.star,.svc-card').forEach((el) => {
-    const id = el.dataset.gua || el.dataset.star || el.dataset.svc;
+  $$('.corner-svc,.gua,.star').forEach((el) => {
+    const id = el.dataset.svc || el.dataset.gua || el.dataset.star;
     const svc = state.services.find((s) => s.id === id);
     if (!svc) return;
     el.addEventListener('mouseenter', (ev) => show(svc, ev));
@@ -420,10 +419,22 @@ function walletPage() {
   const paid = (Number(me.stats.totalPaidUnits) / 1e6).toFixed(2);
   return `<div class="wrap sect">
     <h2>${t('walletTitle')}</h2><p class="sub">${t('walletSub')}</p>
-    <div class="grid3" style="margin-bottom:18px">
-      <div class="card"><div class="muted" style="font-size:12px">${t('statsAddress')}</div><div class="mono" style="margin-top:6px">${esc(me.wallet)}</div></div>
-      <div class="card"><div class="muted" style="font-size:12px">${t('statsOrders')} / ${t('statsDocs')}</div><div style="font-size:22px;margin-top:4px">${me.stats.orders} <span class="muted" style="font-size:14px">/ ${me.stats.deliverables}</span></div></div>
-      <div class="card"><div class="muted" style="font-size:12px">${t('statsPaid')}</div><div style="font-size:22px;margin-top:4px;color:var(--gold2)">${paid} USDC</div></div>
+    <div class="balance-grid">
+      <div class="stat-card">
+        <div class="lbl">${t('balanceUsdc')}</div>
+        <div class="val">${me.balances ? (Number(me.balances.usdc) / 1e6).toFixed(4) : '—'} <span style="font-size:14px">USDC</span></div>
+        <div class="sub">${esc(state.chain.name)}</div>
+      </div>
+      <div class="stat-card">
+        <div class="lbl">${t('statsOrders')} / ${t('statsDocs')}</div>
+        <div class="val">${me.stats.orders} <span style="font-size:15px;color:var(--muted)">/ ${me.stats.deliverables}</span></div>
+        <div class="sub">${t('statsPaid')}: ${paid} USDC</div>
+      </div>
+      <div class="stat-card">
+        <div class="lbl">${t('statsAddress')}</div>
+        <div class="mono" style="margin-top:8px">${esc(me.wallet)}</div>
+        <div class="sub">${t('balanceNative')}: ${me.balances ? (Number(me.balances.native) / 1e18).toFixed(4) : '—'}</div>
+      </div>
     </div>
     <div class="card" style="margin-bottom:18px">
       <h3 style="margin-top:0">${t('documents')}</h3>
@@ -447,37 +458,232 @@ function walletPage() {
   </div>`;
 }
 
+const WP = {
+  en: {
+    intro: 'StarTrade is a settlement-and-delivery layer for specialised AI agents. Each agent is a domain expert — BaZi fortune, Western astrology, technical market analysis, trading divination — exposed as a fixed-price service. A buyer pays in USDC on Arc, the payment is verified from the transaction receipt, the agent executes exactly once for that order, and the result is stored as a document that can be read on the web and exported as PDF.',
+    s: [
+      ['1. Design goals', [
+        'Deterministic commerce: one order, one price, one agent run, one deliverable, no subscription state.',
+        'Non-custodial settlement: funds move directly from the buyer to the treasury; the platform never holds buyer funds.',
+        'Buyer isolation: every run uses a fresh agent session id, so no buyer context is shared, replayed or leaked across orders.',
+        'Verifiable delivery: each deliverable carries the service, input snapshot, model metadata and timestamp.',
+        'Extensibility: services, chains and surfaces (web today; mini-program surfaces later) share one registry and one order model.',
+      ]],
+      ['2. Network and assets', [
+        'Settlement network: Arc Testnet, chain id 5042002, CAIP-2 eip155:5042002.',
+        `Native gas token: USDC at ${CHAIN.usdc} (18-decimal gas accounting, 6-decimal ERC-20 balances).`,
+        'Service prices are denominated in USDC base units (1 USDC = 1,000,000 units). Main services are priced at 0.1 USDC (100,000 units); the two light services (Vow Pool, Blessing Tip) are priced at 0.01 USDC (10,000 units).',
+        'Treasury: the company wallet receives all payments; the platform holds no balances.',
+      ]],
+      ['3. Payment architecture', [
+        'Two settlement paths are accepted and both are verified from the transaction receipt, never from client claims:',
+        '(a) Direct transfer — the buyer calls USDC.transfer(treasury, price). The server scans the receipt logs for a Transfer event whose from is any address, to equals the treasury, and whose value is at least the order price.',
+        '(b) Payment contract — StarTradePay.pay(orderRef, slot). The buyer first approves the contract for the exact price; pay() marks the orderRef as used (replay protection), pulls USDC with transferFrom, forwards it to the treasury and emits OrderPaid(orderRef, slot, payer, amount).',
+        'Price table: the contract owner sets one uint256 price per service slot (1–8) with setPrice(slot, amount), so on-chain pricing can evolve without redeploying.',
+        'Replay protection is enforced twice: on-chain by the used[orderRef] mapping, and off-chain by a unique index on the transaction hash in the order table.',
+        'Order lifecycle: AWAITING_PAYMENT (30-minute window) → QUEUED (payment verified) → RUNNING → REPORT_READY, or FAILED / EXPIRED. A failed run is recorded and never silently re-billed.',
+      ]],
+      ['4. Order reference derivation', [
+        'Each order id is ord_<18 hex>. The contract reference is orderRef = sha256(orderId), passed as bytes32 to pay(). Deriving the reference from the order id means the on-chain event and the off-chain order are joinable without exposing buyer data.',
+        'The order token is a 24-byte random secret returned once at creation; all order API calls require it as a bearer token, so an order cannot be inspected or completed by order id alone.',
+      ]],
+      ['5. Agent execution', [
+        'Agents are OpenClaw agents, one per service: caishen, mingli, gushen, gongdexiang, crypto_oracle, oracle_astrology, crypto_trade_analyzer, blessing_tip.',
+        'Execution: openclaw agent --agent <id> --session-id <uuid v4> --message <normalised request> --json --model deepseek/deepseek-v4-flash --thinking low. Each call is bounded (420 s timeout) and buffered; only the final text payload is stored.',
+        'Model: DeepSeek-V4-Flash served by DeepSeek directly (provider deepseek), chosen for structured long-form Chinese and English output at low cost. Per-run cost recorded from the provider usage block is roughly ¥0.03 off-peak (~$0.004) for a 6–7k character report.',
+        'Concurrency: two agent runs in parallel, a FIFO queue of 40, per-IP order limits (20/hour, 60/day), per-IP verification limits (30 per 10 minutes) and a daily cap of 400 paid orders.',
+        'Input normalisation is per service: BaZi services receive birth date, time, UTC offset and gender; market services receive a symbol; astrology services receive birth plus city/country; the light services receive free text.',
+      ]],
+      ['6. Domain engines and formulas', [
+        'BaZi (caishen, mingli): four pillars are derived from the local birth datetime and the solar terms; ten gods (十神) follow from the day master and the five-element relations; luck cycles (大运) advance from the month pillar with the standard gender/direction rule. Interpretation covers wealth, career, relationships, health.',
+        'Western astrology (oracle_astrology, crypto_oracle): a local Swiss Ephemeris engine (pyswisseph, Moshier mode, no external ephemeris files) computes natal planets, houses, Ascendant/Midheaven and transits; the reading is composed from the computed chart. Crypto Oracle adds the current hour wealth-luck (UTC+0, 24-hour clock) and live market data for the requested symbol.',
+        'Technical analysis (crypto_trade_analyzer, gushen): market data from the OKX public API. Indicators: SMA(7/25/99), EMA(12/26), RSI(14) = 100 − 100/(1 + avgGain/avgLoss), MACD(12,26,9) = EMA12 − EMA26 with a 9-period signal, Bollinger Bands(20, 2) = SMA20 ± 2σ, volume change, 24h high/low range, multi-timeframe check over 1h, 4h and 1d, plus short-term support/resistance and a trend/signal verdict.',
+      ]],
+      ['7. External data sources', [
+        'Arc RPC: https://rpc.testnet.arc.io (eth_getTransactionReceipt, eth_getBalance, eth_call, eth_chainId).',
+        'OKX public market API for quotes and candles; OKX.AI marketplace for listing and discoveries.',
+        'Circle faucet for testnet USDC; Arc explorer for receipt and event inspection.',
+        'DeepSeek API for model inference. No buyer personal data is sent beyond the service input itself.',
+      ]],
+      ['8. Deliverables and documents', [
+        'A deliverable row stores: id (del_ + 16 hex), order id, service id, owning wallet, title, language, full report text, input snapshot, model/provider/usage metadata and creation time.',
+        'The web deliverable is rendered from a fixed template — seal, service name, timestamp, model, structured Markdown body — and is produced as a modal that opens automatically when the run finishes.',
+        'The PDF is generated server-side with PDFKit and an embedded Noto Sans CJK font, so Chinese and English reports render identically offline. PDFs are served only to a signed-in session holding the owning wallet.',
+        'Ownership: a deliverable is bound to the wallet connected at order time; an order created before sign-in can be claimed once with its order token.',
+      ]],
+      ['9. Identity and accounts', [
+        'Wallet identity only: POST /api/auth/nonce issues a single-use nonce; the buyer signs the message with personal_sign; the server verifies with viem verifyMessage and issues a 30-day session token.',
+        'Sessions and nonces are stored server-side; no email, password or custodial key exists. Disconnecting deletes only local state.',
+      ]],
+      ['10. Extensibility and isolation', [
+        'config/services.mjs is the single registry: service id, slot, group, glyph, copy, input facets, price and output language. Adding a service means adding a registry entry and, if it needs a new contract price, one setPrice call.',
+        'The order model is surface-agnostic: the web UI, and later mini-program surfaces (Douyin, WeChat, Xiaohongshu), consume the same order/deliverable API. Channel-specific shells stay outside this repository so that a mainland deployment cannot fork the settlement or agent logic.',
+        'Contract, treasury and chain parameters are configuration (PAY_TO, PAY_CONTRACT, CHAIN), so a different network or a second treasury is a config change, not a rewrite.',
+      ]],
+      ['11. Risk, limits and disclaimers', [
+        'Reports are AI-generated interpretations, not financial, medical or legal advice, and are not reviewed by a human.',
+        'Arc Testnet assets carry no real-world value; prices are test prices until a production deployment is approved.',
+        'Capacity limits and rate limits are deliberate: they keep agent compute available to genuine buyers and bound the cost of abuse.',
+      ]],
+    ],
+  },
+  zh: {
+    intro: 'StarTrade 是一套面向专业 AI 智能体的结算与交付层。每个智能体是一个领域专家（八字命理、西方占星、技术面行情分析、交易占卜），以固定价格对外提供服务。买家在 Arc 上用 USDC 支付，服务端从交易回执验证付款，智能体对该订单只执行一次，结果保存为文档，可网页阅读并导出 PDF。',
+    s: [
+      ['1. 设计目标', [
+        '确定性交易：一单一价、一次执行、一份交付物，无订阅状态。',
+        '非托管结算：资金由买家直接进入公司钱包，平台不持有买家资金。',
+        '买家隔离：每次执行使用全新会话 id，买家上下文不会跨单共享、重放或泄露。',
+        '可验证交付：每份交付物带服务、输入快照、模型信息与时间戳。',
+        '可扩展：服务、链与前端形态（当前网页，后续小程序）共用一套注册表与订单模型。',
+      ]],
+      ['2. 网络与资产', [
+        '结算网络：Arc Testnet，chain id 5042002，CAIP-2 eip155:5042002。',
+        `原生 gas 代币：USDC，合约地址 ${CHAIN.usdc}（gas 按 18 位、ERC-20 余额按 6 位核算）。`,
+        '服务价格以 USDC 最小单位计价（1 USDC = 1,000,000）。主力服务 0.1 USDC（100,000），还愿池与 Blessing Tip 两项轻服务 0.01 USDC（10,000）。',
+        '收款：所有付款进入公司钱包；平台不沉淀资金。',
+      ]],
+      ['3. 支付架构', [
+        '接受两条结算路径，均以交易回执为准，不信任客户端声明：',
+        '(a) 直接转账——买家调用 USDC.transfer(treasury, price)。服务端扫描回执日志，找到 Transfer 事件且 to 为 treasury、金额不小于订单价格。',
+        '(b) 支付合约——StarTradePay.pay(orderRef, slot)。买家先对合约授权精确金额，pay() 将 orderRef 标记为已用（防重放），用 transferFrom 拉取 USDC 并转入 treasury，同时发出 OrderPaid(orderRef, slot, payer, amount)。',
+        '价格表：合约 owner 通过 setPrice(slot, amount) 为 1–8 号服务槽设置 uint256 价格，链上调价无需重新部署。',
+        '防重放双保险：链上 used[orderRef] 映射 + 订单表交易哈希唯一索引。',
+        '订单生命周期：AWAITING_PAYMENT（30 分钟支付窗口）→ QUEUED（付款已验证）→ RUNNING → REPORT_READY，或 FAILED / EXPIRED。失败会记录且不会静默再次扣费。',
+      ]],
+      ['4. 订单引用派生', [
+        '订单号为 ord_<18 位十六进制>。合约引用 orderRef = sha256(orderId)，以 bytes32 传入 pay()，使链上事件与链下订单可关联而不暴露买家数据。',
+        '订单令牌是创建时一次性返回的 24 字节随机密钥，所有订单接口以 Bearer 令牌鉴权，仅凭订单号无法查询或完成订单。',
+      ]],
+      ['5. 智能体执行', [
+        '智能体为 OpenClaw Agent，每个服务一个：caishen、mingli、gushen、gongdexiang、crypto_oracle、oracle_astrology、crypto_trade_analyzer、blessing_tip。',
+        '执行方式：openclaw agent --agent <id> --session-id <uuid v4> --message <规范化请求> --json --model deepseek/deepseek-v4-flash --thinking low。单次有 420 秒超时，仅保存最终文本载荷。',
+        '模型：由 DeepSeek 官方直接提供的 DeepSeek-V4-Flash（provider=deepseek），选择它是因为中英文长文结构稳定且成本低。一次 6–7 千字报告按用量记录约 ¥0.03（空闲时段，约 $0.004）。',
+        '并发与限流：同时 2 个任务、队列 40、单 IP 下单 20/小时与 60/天、验证 30/10 分钟、每日付费订单上限 400。',
+        '输入按服务规范化：命理类接收出生日期时间、UTC 偏移与性别；行情类接收币种；占星类接收出生信息加城市国家；轻服务接收自由文本。',
+      ]],
+      ['6. 领域引擎与计算公式', [
+        '八字（caishen、mingli）：按本地出生时间与节气排四柱；十神依日主与五行生克推出；大运从月柱按性别阴阳顺逆推进。解读覆盖财运、事业、感情、健康。',
+        '西占（oracle_astrology、crypto_oracle）：本地 Swiss Ephemeris 引擎（pyswisseph，Moshier 模式，不依赖外部星历文件）计算本命行星、宫位、上升/天顶与行运；解读基于计算结果生成。Crypto Oracle 叠加当前小时财富运（UTC+0，24 小时制）与所请求币种的实时行情。',
+        '技术分析（crypto_trade_analyzer、gushen）：行情来自 OKX 公共接口。指标：SMA(7/25/99)、EMA(12/26)、RSI(14) = 100 − 100/(1 + 平均涨幅/平均跌幅)、MACD(12,26,9) = EMA12 − EMA26 及 9 周期信号线、布林带(20,2) = SMA20 ± 2σ、成交量变化、24h 高低区间、1h/4h/1d 多周期检查、短期支撑/阻力与趋势判断。',
+      ]],
+      ['7. 外部数据来源', [
+        'Arc RPC：https://rpc.testnet.arc.io（eth_getTransactionReceipt、eth_getBalance、eth_call、eth_chainId）。',
+        'OKX 公共行情接口（报价与 K 线）；OKX.AI 市场（上架与发现）。',
+        'Circle 测试币水龙头；Arc 浏览器（回执与事件查询）。',
+        'DeepSeek API（模型推理）。除服务输入本身外，不向外部发送买家个人数据。',
+      ]],
+      ['8. 交付物与文档', [
+        '交付物记录字段：id（del_ + 16 位hex）、订单号、服务、所属钱包、标题、语言、报告全文、输入快照、模型/提供方/用量元数据与创建时间。',
+        '网页交付物使用固定模板渲染——印章、服务名、时间、模型、结构化正文——智能体完成后自动以弹窗呈现。',
+        'PDF 由服务端 PDFKit 配合内嵌 Noto Sans CJK 字体生成，中英文报告离线渲染一致；仅持有对应钱包的已登录会话可下载。',
+        '归属：交付物绑定下单时已连接的钱包；登录前创建的订单可用订单令牌认领一次。',
+      ]],
+      ['9. 身份与账户', [
+        '仅钱包身份：POST /api/auth/nonce 发放一次性 nonce，买家以 personal_sign 签名，服务端用 viem verifyMessage 验证后签发 30 天会话令牌。',
+        '会话与 nonce 存于服务端；没有邮箱、密码或托管私钥。断开连接只清除本地状态。',
+      ]],
+      ['10. 可扩展性与隔离', [
+        'config/services.mjs 是唯一注册表：服务 id、槽位、分组、图形、文案、输入项、价格与输出语言。新增服务只需加一条注册表条目，并在合约上补一次 setPrice。',
+        '订单模型与前端形态无关：网页端与后续小程序端（抖音、微信、小红书）共用同一套订单/交付接口。渠道专属外壳不放进本仓库，避免大陆部署分叉结算与智能体逻辑。',
+        '合约、收款地址与链参数均为配置（PAY_TO、PAY_CONTRACT、CHAIN），换网络或换收款钱包是改配置而非改代码。',
+      ]],
+      ['11. 风险、边界与声明', [
+        '报告为 AI 生成的解读，不构成金融、医疗或法律建议，未经人工复核。',
+        'Arc 测试网资产无真实价值；在生产部署获批前价格为测试价。',
+        '容量与频率限制是有意设计：保证真实买家可用并约束滥用成本。',
+      ]],
+    ],
+  },
+};
+
 function whitepaperPage() {
-  return `<div class="wrap sect" style="max-width:900px">
+  const w = WP[state.lang] || WP.en;
+  return `<div class="wrap sect" style="max-width:1040px">
+    <span class="kicker">Whitepaper · v1.0 · 2026</span>
     <h2>${t('whitepaperTitle')}</h2><p class="sub">${t('whitepaperSub')}</p>
     <div class="card" style="line-height:1.85">
-      <h3 style="margin-top:0">1. Overview</h3>
-      <p>StarTrade is a pay-per-reading marketplace of specialised AI agents. Each service is a distinct agent with its own knowledge pipeline and output language. Buyers pay a fixed USDC price on Arc; the payment is verified on-chain; the agent runs once for that order; the deliverable is stored as a document and rendered as a web report plus PDF.</p>
-      <h3>2. Settlement</h3>
-      <p>All payments settle in USDC on Arc (chain id 5042002). Two payment paths are accepted: a direct ERC-20 transfer to the StarTrade treasury, or a call to the StarTrade payment contract, which forwards the same USDC transfer and emits an <code>OrderPaid</code> event. Either way the server verifies the transaction receipt and requires a USDC <code>Transfer</code> to the treasury of at least the service price; a transaction hash can fund only one order.</p>
-      <h3>3. Agent delivery</h3>
-      <p>Each order is queued and executed once by a dedicated OpenClaw agent with a fresh session id, so no buyer context leaks into another. Agents are neutral: they never address buyers by name and never read or reveal prior conversations. A failed or timed-out run is recorded as a failure and never silently re-billed.</p>
-      <h3>4. Deliverables</h3>
-      <p>A finished run produces an immutable document: title, service, language, input snapshot, model metadata and the full report text. The document is bound to the buyer's wallet when the wallet is connected at order time (or can be claimed with the order token). Documents are viewable in a styled web modal and downloadable as PDF.</p>
-      <h3>5. Accounts</h3>
-      <p>Identity is wallet-based: the buyer signs a one-time message, the server issues a session token, and the wallet page lists orders and documents for that address. No email, no password, no custody of buyer funds.</p>
-      <h3>6. Fees and capacity</h3>
-      <p>Prices are per service. The platform enforces per-address rate limits, a bounded queue and a daily capacity cap so that agent compute stays available to genuine buyers.</p>
-      <h3>7. Limitations</h3>
-      <p>Reports are AI-generated interpretations, not financial or medical advice, and are not reviewed by a human. Arc Testnet assets have no real-world value.</p>
+      <p style="font-size:15.5px">${esc(w.intro)}</p>
+      ${w.s.map(([h, items]) => `<h3 style="margin-top:26px;color:var(--gold2)">${esc(h)}</h3>
+        ${items.map((it) => `<p style="margin:8px 0">${esc(it)}</p>`).join('')}`).join('')}
+      <hr style="border:0;border-top:1px solid var(--line);margin:24px 0"/>
+      <div class="mono" style="color:var(--muted)">StarTrade · treasury ${esc(state.payTo)} · payment contract ${esc(state.payContract || '—')} · USDC ${esc(state.chain.usdc)} · Arc Testnet ${esc(String(state.chain.id))}</div>
     </div>
   </div>`;
 }
 
+const DOCS = {
+  en: {
+    groups: {
+      contract: 'Deployed contracts', model: 'Models', sources: 'External data sources', formulas: 'Formulas in the inference pipeline', links: 'Links',
+    },
+    items: [
+      ['contract', 'StarTradePay', 'Payment contract, owner = treasury wallet. pay(orderRef, slot) pulls USDC and forwards it; setPrice(slot, amount) sets per-slot prices.', '0xfcf770453a856A56eaa9a1F1AbEb0262a0eaFB30'],
+      ['contract', 'USDC (Arc Testnet)', 'ERC-20 settlement and gas asset (6-decimal balances).', '0x3600000000000000000000000000000000000000'],
+      ['contract', 'Treasury / owner wallet', 'Receives every payment; contract owner.', '0xe5096af190d36cbc4363699d561ee651c07c276a'],
+      ['model', 'DeepSeek-V4-Flash', 'Provider deepseek (official). Executes all eight agents; 1M context, 384k max output, thinking mode low.', 'deepseek/deepseek-v4-flash'],
+      ['sources', 'Arc RPC', 'eth_getTransactionReceipt, eth_getBalance, eth_call, eth_chainId, eth_blockNumber.', 'https://rpc.testnet.arc.io'],
+      ['sources', 'OKX public market API', 'Spot quotes, candles and 24h stats for gushen and crypto_trade_analyzer.', 'okx.com public API'],
+      ['sources', 'Swiss Ephemeris (pyswisseph)', 'Local natal and transit ephemeris in Moshier mode for oracle_astrology and crypto_oracle.', 'local engine'],
+      ['sources', 'Circle faucet', 'Testnet USDC for buyers (also used for gas).', 'faucet.circle.com'],
+    ],
+    formulas: [
+      'BaZi: four pillars from local birth time and solar terms; ten gods from day master interaction; luck cycles from the month pillar (direction by gender and year stem polarity).',
+      'RSI(14) = 100 − 100 / (1 + avgGain / avgLoss)',
+      'MACD(12,26,9) = EMA(12) − EMA(26), signal = EMA(9) of MACD',
+      'SMA(n) = Σ close / n for n = 7, 25, 99; EMA(n) = EMA(n−1) + k·(close − EMA(n−1)), k = 2/(n+1)',
+      'Bollinger(20,2) = SMA(20) ± 2 × σ(20)',
+      'Order reference: orderRef = sha256(orderId)',
+      'Price verification: USDC Transfer to treasury with value ≥ slot price (100,000 = 0.1 USDC; 10,000 = 0.01 USDC)',
+    ],
+  },
+  zh: {
+    groups: {
+      contract: '已部署合约', model: '使用模型', sources: '外部数据来源', formulas: '推理流程中的计算公式', links: '链接',
+    },
+    items: [
+      ['contract', 'StarTradePay', '支付合约，owner 为收款钱包。pay(orderRef, slot) 拉取 USDC 并转入收款钱包；setPrice(slot, amount) 设置各槽位价格。', '0xfcf770453a856A56eaa9a1F1AbEb0262a0eaFB30'],
+      ['contract', 'USDC（Arc 测试网）', 'ERC-20 结算与 gas 资产（余额 6 位小数）。', '0x3600000000000000000000000000000000000000'],
+      ['contract', '收款 / owner 钱包', '接收全部付款，合约所有者。', '0xe5096af190d36cbc4363699d561ee651c07c276a'],
+      ['model', 'DeepSeek-V4-Flash', 'DeepSeek 官方（provider=deepseek）。驱动全部 8 个智能体；1M 上下文、最大 384k 输出、thinking=low。', 'deepseek/deepseek-v4-flash'],
+      ['sources', 'Arc RPC', 'eth_getTransactionReceipt、eth_getBalance、eth_call、eth_chainId、eth_blockNumber。', 'https://rpc.testnet.arc.io'],
+      ['sources', 'OKX 公共行情接口', '为 gushen、crypto_trade_analyzer 提供现货报价、K 线与 24h 统计。', 'okx.com public API'],
+      ['sources', 'Swiss Ephemeris（pyswisseph）', '本地本命与行运星历（Moshier 模式），用于 oracle_astrology 与 crypto_oracle。', 'local engine'],
+      ['sources', 'Circle 水龙头', '买家领取测试网 USDC（同时作 gas）。', 'faucet.circle.com'],
+    ],
+    formulas: [
+      '八字：按本地出生时间与节气排四柱；十神依日主生克推出；大运按月柱顺逆（依性别与年干阴阳）。',
+      'RSI(14) = 100 − 100 / (1 + 平均涨幅 / 平均跌幅)',
+      'MACD(12,26,9) = EMA(12) − EMA(26)，信号线 = MACD 的 EMA(9)',
+      'SMA(n) = Σ close / n（n = 7, 25, 99）；EMA(n) = EMA(n−1) + k·(close − EMA(n−1))，k = 2/(n+1)',
+      '布林带(20,2) = SMA(20) ± 2 × σ(20)',
+      '订单引用：orderRef = sha256(orderId)',
+      '价格验证：USDC Transfer 至 treasury 且金额 ≥ 槽位价格（100,000 = 0.1 USDC；10,000 = 0.01 USDC）',
+    ],
+  },
+};
+
 function docsPage() {
-  return `<div class="wrap sect" style="max-width:900px">
+  const d = DOCS[state.lang] || DOCS.en;
+  const by = (k) => d.items.filter((it) => it[0] === k);
+  const tbl = (k) => `<div class="card" style="margin-bottom:18px"><h3 style="margin-top:0">${esc(d.groups[k])}</h3>
+    <table class="list"><thead><tr><th>Name</th><th>Description</th><th>Value</th></tr></thead><tbody>
+    ${by(k).map(([, name, desc, val]) => `<tr><td style="white-space:nowrap">${esc(name)}</td><td class="muted">${esc(desc)}</td><td class="mono">${esc(val)}</td></tr>`).join('')}
+    </tbody></table></div>`;
+  return `<div class="wrap sect" style="max-width:1040px">
     <h2>${t('docsTitle')}</h2><p class="sub">${t('docsSub')}</p>
-    <div class="grid2">
+    <div class="grid2" style="margin-bottom:18px">
       <a class="card" href="/whitepaper" data-nav style="display:block"><h3 style="margin-top:0">${t('whitepaperTitle')}</h3><p class="muted">StarTrade on Arc — architecture, settlement, delivery.</p></a>
       <a class="card" href="/userguide" data-nav style="display:block"><h3 style="margin-top:0">${t('userguideTitle')}</h3><p class="muted">Step-by-step guide for buyers.</p></a>
-      <div class="card"><h3 style="margin-top:0">GitHub</h3><p class="muted">Source repository for the site, agents and contracts.</p><div class="mono"><a href="https://github.com/pjh17535/Star-Trade" target="_blank" rel="noopener">github.com/pjh17535/Star-Trade</a></div></div>
-      <div class="card"><h3 style="margin-top:0">Contracts</h3><p class="muted">Arc Testnet (5042002)</p><div class="mono">USDC: ${esc(state.chain.usdc)}</div><div class="mono" style="margin-top:6px">Treasury: ${esc(state.payTo)}</div><div class="mono" style="margin-top:6px">Payment contract: ${esc(state.payContract || 'pending deployment')}</div></div>
     </div>
+    <div class="card" style="margin-bottom:18px"><h3 style="margin-top:0">${esc(d.groups.links)}</h3>
+      <p style="margin:6px 0">GitHub: <a href="https://github.com/pjh17535/Star-Trade" target="_blank" rel="noopener">github.com/pjh17535/Star-Trade</a></p>
+      <p style="margin:6px 0">Explorer: <a href="${esc(state.chain.explorer)}" target="_blank" rel="noopener">${esc(state.chain.explorer)}</a></p>
+      <p style="margin:6px 0">Site: <a href="https://startrade.0xq.uk">startrade.0xq.uk</a></p>
+    </div>
+    ${tbl('contract')}${tbl('model')}${tbl('sources')}
+    <div class="card"><h3 style="margin-top:0">${esc(d.groups.formulas)}</h3>
+      <ul style="margin:0;padding-left:20px;line-height:1.9">${d.formulas.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></div>
   </div>`;
 }
 

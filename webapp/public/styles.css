@@ -9,9 +9,9 @@ body{background:radial-gradient(1200px 700px at 80% -10%, #14233c 0%, transparen
   font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif; min-height:100vh;}
 a{color:var(--gold2);text-decoration:none}
 a:hover{text-decoration:underline}
-.wrap{max-width:1180px;margin:0 auto;padding:0 22px}
+.wrap{max-width:1360px;margin:0 auto;padding:0 28px}
 header.top{position:sticky;top:0;z-index:40;backdrop-filter:blur(14px);background:rgba(7,11,20,.82);border-bottom:1px solid var(--line)}
-.topbar{display:flex;align-items:center;gap:18px;height:68px}
+.topbar{display:flex;align-items:center;gap:18px;height:74px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.4px;font-size:17px;color:var(--text)}
 .brand:hover{text-decoration:none}
 .brand svg{width:30px;height:30px}
@@ -25,9 +25,9 @@ nav.tabs a.active{color:var(--text);background:rgba(232,177,75,.12);border-color
 .langbtn:hover,.wbtn:hover{border-color:var(--gold)}
 .wbtn.connected{border-color:var(--ok);color:var(--ok)}
 .hero{padding:46px 0 10px;display:grid;grid-template-columns:1.15fr .85fr;gap:30px;align-items:center}
-.hero h1{font-size:40px;line-height:1.15;margin:0 0 14px;letter-spacing:-.5px}
+.hero h1{font-size:48px;line-height:1.15;margin:0 0 14px;letter-spacing:-.5px}
 .hero h1 .g{background:linear-gradient(90deg,var(--gold2),var(--gold),#ffdca0);-webkit-background-clip:text;background-clip:text;color:transparent}
-.hero p.lead{color:var(--muted);font-size:16px;max-width:600px;margin:0 0 20px}
+.hero p.lead{color:var(--muted);font-size:17px;max-width:600px;margin:0 0 20px}
 .kicker{display:inline-block;font-size:12px;letter-spacing:1.6px;text-transform:uppercase;color:var(--gold);border:1px solid rgba(232,177,75,.35);border-radius:999px;padding:3px 12px;margin-bottom:14px}
 .hero-cta{display:flex;gap:10px;flex-wrap:wrap}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:11px;border:0;padding:11px 18px;font-size:14px;font-weight:600;cursor:pointer;transition:.15s}
@@ -39,14 +39,14 @@ nav.tabs a.active{color:var(--text);background:rgba(232,177,75,.12);border-color
 .orb{position:relative;height:300px}
 .orb svg{width:100%;height:100%}
 .sect{padding:34px 0}
-.sect h2{font-size:24px;margin:0 0 6px}
+.sect h2{font-size:28px;margin:0 0 6px}
 .sect .sub{color:var(--muted);margin:0 0 22px}
 /* services */
-.svc-zone{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:stretch}
+.svc-zone{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:stretch}
 .panel{background:linear-gradient(180deg,rgba(21,34,56,.85),rgba(16,26,44,.85));border:1px solid var(--line);border-radius:var(--radius);padding:22px;position:relative;overflow:hidden}
 .panel h3{margin:0 0 2px;font-size:16px;letter-spacing:.3px}
 .panel .hint{color:var(--muted);font-size:12.5px;margin:0 0 12px}
-.zone-visual{position:relative;height:380px}
+.zone-visual{position:relative;height:520px}
 .zone-visual svg{width:100%;height:100%;display:block}
 .zone-visual .star,.zone-visual .gua{cursor:pointer}
 .zone-visual .star text,.zone-visual .gua text{pointer-events:none}
@@ -133,3 +133,18 @@ footer.foot .row{display:flex;gap:18px;flex-wrap:wrap;justify-content:space-betw
   .agent-grid,.grid2,.grid3{grid-template-columns:1fr}
   .topbar{height:auto;padding:10px 0;flex-wrap:wrap}
 }
+
+/* clickable corner service nodes */
+.corner-svc{cursor:pointer;transition:transform .18s ease}
+.corner-svc circle:first-of-type{transition:stroke-width .18s ease, r .18s ease}
+.corner-svc:hover circle:first-of-type{stroke-width:2.6}
+.corner-svc:hover .halo{opacity:.9;animation:halo-pulse 1.6s ease-in-out infinite}
+.corner-svc:hover text:nth-of-type(2){fill:#f7d488}
+@keyframes halo-pulse{0%,100%{r:46;opacity:.85}50%{r:56;opacity:.15}}
+
+.balance-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:18px 0 6px}
+.stat-card{background:linear-gradient(180deg,rgba(232,177,75,.10),rgba(16,26,44,.9));border:1px solid rgba(232,177,75,.32);border-radius:14px;padding:16px 18px}
+.stat-card .lbl{font-size:12px;color:var(--muted);letter-spacing:.3px}
+.stat-card .val{font-size:26px;font-weight:700;color:var(--gold2);margin-top:4px;line-height:1.2}
+.stat-card .sub{font-size:12px;color:var(--muted);margin-top:4px}
+@media (max-width:900px){.balance-grid{grid-template-columns:1fr}}

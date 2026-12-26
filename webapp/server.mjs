@@ -430,7 +430,15 @@ const server = createServer(async (req, res) => {
       const dels = db.prepare('SELECT id, order_id, service_id, title, lang, created_at, length(content) AS chars FROM deliverables WHERE wallet = ? ORDER BY created_at DESC LIMIT 200').all(wallet);
       const orders = db.prepare('SELECT * FROM orders WHERE wallet = ? ORDER BY created_at DESC LIMIT 200').all(wallet);
       const totalPaid = orders.filter((o) => o.paid_at).reduce((s, o) => s + Number(BigInt(o.price_units || '0')), 0);
-      return send(res, 200, { wallet, deliverables: dels, orders: orders.map(orderView), stats: { orders: orders.length, deliverables: dels.length, totalPaidUnits: String(totalPaid) } });
+      let balances = null;
+      try {
+        const [nativeHex, usdcHex] = await Promise.all([
+          rpc('eth_getBalance', [wallet, 'latest']),
+          rpc('eth_call', [{ to: CHAIN.usdc, data: '0x70a08231' + wallet.replace(/^0x/, '').padStart(64, '0') }, 'latest']),
+        ]);
+        balances = { native: BigInt(nativeHex).toString(), usdc: BigInt(usdcHex || '0x0').toString(), token: 'USDC', decimals: 6 };
+      } catch {}
+      return send(res, 200, { wallet, deliverables: dels, orders: orders.map(orderView), stats: { orders: orders.length, deliverables: dels.length, totalPaidUnits: String(totalPaid) }, balances });
     }
     if (req.method === 'POST' && path === '/api/me/claim') {
       const wallet = authWallet(req);
