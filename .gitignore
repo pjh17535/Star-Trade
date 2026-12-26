@@ -1,0 +1,4 @@
+node_modules/
+webapp/data/
+*.log
+.env

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>StarTrade · Deploy payment contract</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+<div class="wrap sect" style="max-width:820px">
+  <h2>StarTrade payment contract · owner deployment</h2>
+  <p class="sub">This page is an owner-only tool. It deploys <code>StarTradePay</code> from your own wallet on Arc and configures the eight service prices. The treasury and contract owner become the deploying wallet.</p>
+  <div class="card">
+    <div id="status" class="muted">Loading deployment spec…</div>
+    <div id="steps" style="margin-top:16px"></div>
+    <div class="err" id="err"></div>
+  </div>
+</div>
+<script type="module">
+const $ = (s) => document.querySelector(s);
+const ABI = null;
+let spec = null;
+
+async function load() {
+  spec = await (await fetch('/api/deploy/spec')).json();
+  if (spec.deployed) { $('#status').innerHTML = 'Contract already deployed at <span class="mono">' + spec.deployed + '</span>'; return; }
+  $('#status').textContent = 'Chain ' + spec.chain.name + ' (' + spec.chain.id + ') · USDC ' + spec.usdc + ' · treasury = your wallet';
+  $('#steps').innerHTML = '<button class="btn primary" id="deployBtn">Connect wallet & deploy</button>';
+  $('#deployBtn').addEventListener('click', deploy);
+}
+
+function pad(n) { return n.toString(16).padStart(64, '0'); }
+function hexAddr(a) { return a.toLowerCase().replace(/^0x/, '').padStart(64, '0'); }
+
+async function deploy() {
+  const err = $('#err'); err.textContent = '';
+  const eth = window.ethereum;
+  if (!eth) { err.textContent = 'No browser wallet found.'; return; }
+  try {
+    const [from] = await eth.request({ method: 'eth_requestAccounts' });
+    const chainId = '0x' + spec.chain.id.toString(16);
+    try { await eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId }] }); }
+    catch (e) { if (!e || e.code !== 4902) throw e; await eth.request({ method: 'wallet_addEthereumChain', params: [{ chainId, chainName: spec.chain.name, nativeCurrency: { name: 'USDC', symbol: 'USDC', decimals: 18 }, rpcUrls: [spec.chain.rpc], blockExplorerUrls: [spec.chain.explorer] }] }); }
+    const data = '0x' + spec.bytecode + hexAddr(spec.usdc) + hexAddr(from);
+    $('#status').textContent = 'Confirm the deployment transaction in your wallet…';
+    const txHash = await eth.request({ method: 'eth_sendTransaction', params: [{ from, data }] });
+    $('#status').textContent = 'Deployment submitted: ' + txHash + ' — waiting for receipt…';
+    let receipt = null;
+    for (let i = 0; i < 90 && !receipt; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      receipt = await eth.request({ method: 'eth_getTransactionReceipt', params: [txHash] });
+    }
+    if (!receipt) throw new Error('No receipt yet; deployment may still be pending: ' + txHash);
+    if (receipt.status !== '0x1') throw new Error('Deployment failed: ' + txHash);
+    const contract = receipt.contractAddress;
+    $('#status').innerHTML = 'Contract deployed at <span class="mono">' + contract + '</span> — setting the eight service prices…';
+    for (const s of spec.slots) {
+      const data2 = spec.selectors.setPrice + pad(s.slot) + pad(BigInt(s.price));
+      const h = await eth.request({ method: 'eth_sendTransaction', params: [{ from, to: contract, data: data2 }] });
+      let r = null;
+      for (let i = 0; i < 90 && !r; i++) { await new Promise((z) => setTimeout(z, 1500)); r = await eth.request({ method: 'eth_getTransactionReceipt', params: [h] }); }
+      if (!r || r.status !== '0x1') throw new Error('setPrice failed for slot ' + s.slot);
+      $('#steps').textContent = 'price ' + s.slot + ' (' + s.id + ') set';
+    }
+    $('#status').innerHTML = 'Done. Contract: <span class="mono">' + contract + '</span><br>Copy this address to the site owner so it can be activated in the site config.';
+    $('#steps').innerHTML = '';
+  } catch (e) { err.textContent = e.message || String(e); }
+}
+load();
+</script>
+</body>
+</html>
