@@ -238,7 +238,7 @@ const cornerNode = (svc, glyph, x, y, stroke, fill) => `
       <text y="90" text-anchor="middle" font-size="12" fill="#8fa0b8" font-family="sans-serif">${esc(svc.price.display)} USDC · click</text>
     </g>`;
 
-const BAGUA_SVG = `
+const baguaSvg = () => `
 <svg viewBox="0 0 400 390" xmlns="http://www.w3.org/2000/svg" aria-label="Bagua">
   <defs>
     <radialGradient id="bgGlow" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#e8b14b" stop-opacity=".3"/><stop offset="70%" stop-color="#e8b14b" stop-opacity=".04"/><stop offset="100%" stop-color="#e8b14b" stop-opacity="0"/></radialGradient>
@@ -261,7 +261,7 @@ const BAGUA_SVG = `
   }).join('')}
 </svg>`;
 
-const CONSTELLATION_SVG = `
+const constellationSvg = () => `
 <svg viewBox="0 0 400 390" xmlns="http://www.w3.org/2000/svg" aria-label="Constellation">
   <defs>
     <radialGradient id="skyGlow" cx="50%" cy="45%" r="55%"><stop offset="0%" stop-color="#9a7bff" stop-opacity=".28"/><stop offset="70%" stop-color="#59d3ff" stop-opacity=".05"/><stop offset="100%" stop-color="#59d3ff" stop-opacity="0"/></radialGradient>
@@ -343,11 +343,11 @@ function homePage() {
       <div class="svc-zone">
         <div class="panel">
           <div class="zone-label"><span class="dot"></span>${t('zhZone')}</div>
-          <div class="zone-visual" id="viz-zh">${BAGUA_SVG}</div>
+          <div class="zone-visual" id="viz-zh">${baguaSvg()}</div>
         </div>
         <div class="panel">
           <div class="zone-label"><span class="dot v"></span>${t('enZone')}</div>
-          <div class="zone-visual" id="viz-en">${CONSTELLATION_SVG}</div>
+          <div class="zone-visual" id="viz-en">${constellationSvg()}</div>
         </div>
       </div>
     </section>
