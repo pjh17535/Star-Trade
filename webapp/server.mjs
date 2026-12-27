@@ -387,7 +387,7 @@ const server = createServer(async (req, res) => {
     // static
     if (req.method === 'GET' && (path === '/app.js' || path === '/styles.css' || path === '/favicon.svg')) {
       const type = path.endsWith('.js') ? 'application/javascript; charset=utf-8' : path.endsWith('.css') ? 'text/css; charset=utf-8' : 'image/svg+xml';
-      res.writeHead(200, { ...SECURITY_HEADERS, 'content-type': type, 'cache-control': 'public, max-age=300' });
+      res.writeHead(200, { ...SECURITY_HEADERS, 'content-type': type, 'cache-control': 'no-cache' });
       return res.end(page(path.slice(1)));
     }
     if (req.method === 'GET' && (path === '/' || path === '/services' || path === '/wallet' || path === '/whitepaper' || path === '/docs' || path === '/userguide' || path.startsWith('/agent/'))) {
