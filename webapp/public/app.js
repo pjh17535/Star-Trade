@@ -256,7 +256,7 @@ const baguaSvg = () => `
   <circle cx="200" cy="190" r="52" fill="rgba(10,18,32,.92)" stroke="rgba(232,177,75,.45)" stroke-width="1.2"/>
   <path d="M200 138a52 52 0 0 1 0 104a26 26 0 0 1 0-52a26 26 0 0 0 0-52z" fill="rgba(232,177,75,.18)"/>
   <circle cx="200" cy="164" r="5" fill="rgba(232,177,75,.6)"/><circle cx="200" cy="216" r="5" fill="rgba(10,18,32,.95)" stroke="rgba(232,177,75,.35)"/>
-  ${[['qian','☰',84,76],['kan','☵',316,76],['li','☲',84,304],['kun','☷',316,304]].map(([id,gl,x,y]) => {
+  ${[['caishen','☰',84,76],['mingli','☵',316,76],['gushen','☲',84,304],['gongdexiang','☷',316,304]].map(([id,gl,x,y]) => {
     const svc = state.services.find((z) => z.id === id); return svc ? cornerNode(svc, gl, x, y, 'rgba(232,177,75,.5)', '#f7d488') : '';
   }).join('')}
 </svg>`;
@@ -274,7 +274,7 @@ const constellationSvg = () => `
     <path class="const-line" d="M84 76 L316 76 L316 304 L84 304 Z"/>
     <path class="const-line" d="M84 76 L316 304 M316 76 L84 304"/>
   </g>
-  ${[['aries','♈',84,76],['leo','♌',316,76],['scorpio','♏',84,304],['pisces','♓',316,304]].map(([id,gl,x,y]) => {
+  ${[['crypto_oracle','♈',84,76],['oracle_astrology','♌',316,76],['crypto_trade_analyzer','♏',84,304],['blessing_tip','♓',316,304]].map(([id,gl,x,y]) => {
     const svc = state.services.find((z) => z.id === id); return svc ? cornerNode(svc, gl, x, y, 'rgba(154,123,255,.55)', '#c9b8ff') : '';
   }).join('')}
 </svg>`;
@@ -471,7 +471,7 @@ const WP = {
       ]],
       ['2. Network and assets', [
         'Settlement network: Arc Testnet, chain id 5042002, CAIP-2 eip155:5042002.',
-        `Native gas token: USDC at ${CHAIN.usdc} (18-decimal gas accounting, 6-decimal ERC-20 balances).`,
+        `Native gas token: USDC at 0x3600000000000000000000000000000000000000 (18-decimal gas accounting, 6-decimal ERC-20 balances).`,
         'Service prices are denominated in USDC base units (1 USDC = 1,000,000 units). Main services are priced at 0.1 USDC (100,000 units); the two light services (Vow Pool, Blessing Tip) are priced at 0.01 USDC (10,000 units).',
         'Treasury: the company wallet receives all payments; the platform holds no balances.',
       ]],
@@ -539,7 +539,7 @@ const WP = {
       ]],
       ['2. 网络与资产', [
         '结算网络：Arc Testnet，chain id 5042002，CAIP-2 eip155:5042002。',
-        `原生 gas 代币：USDC，合约地址 ${CHAIN.usdc}（gas 按 18 位、ERC-20 余额按 6 位核算）。`,
+        `原生 gas 代币：USDC，合约地址 0x3600000000000000000000000000000000000000（gas 按 18 位、ERC-20 余额按 6 位核算）。`,
         '服务价格以 USDC 最小单位计价（1 USDC = 1,000,000）。主力服务 0.1 USDC（100,000），还愿池与 Blessing Tip 两项轻服务 0.01 USDC（10,000）。',
         '收款：所有付款进入公司钱包；平台不沉淀资金。',
       ]],
