@@ -742,11 +742,27 @@ function agentPage(id) {
   </div>`;
 }
 
+function normalizeTime(raw) {
+  let v = String(raw || '').trim().replace(/\uFF1A/g, ':');
+  if (!v) return '';
+  if (/^\d{1,4}$/.test(v)) {
+    if (v.length === 1) v = '0' + v + ':00';
+    else if (v.length === 2) v = v + ':00';
+    else if (v.length === 3) v = '0' + v[0] + ':' + v.slice(1);
+    else v = v.slice(0, 2) + ':' + v.slice(2);
+  }
+  const m = /^(\d{1,2}):(\d{1,2})$/.exec(v);
+  if (!m) return v;
+  const h = Number(m[1]), mi = Number(m[2]);
+  if (h > 23 || mi > 59) return v;
+  return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
+}
+
 function fieldHtml(f) {
   if (f === 'birth') {
     return `<div class="row2">
       <div><label for="f-birthDate">${t('fieldBirthDate')}</label><input id="f-birthDate" name="birthDate" type="date" min="1900-01-01" max="2100-12-31" required /></div>
-      <div><label for="f-birthTime">${t('fieldBirthTime')}</label><input id="f-birthTime" name="birthTime" type="text" inputmode="numeric" maxlength="5" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" placeholder="14:30" title="24-hour time, HH:MM (00:00-23:59)" required autocomplete="off" /></div>
+      <div><label for="f-birthTime">${t('fieldBirthTime')}</label><input id="f-birthTime" name="birthTime" type="text" inputmode="numeric" maxlength="5" placeholder="14:30" title="24-hour time: type 1430 or 14:30 (00:00-23:59)" required autocomplete="off" /></div>
     </div>
     <div><label for="f-utcOffset">${t('fieldUtcOffset')}</label><input id="f-utcOffset" name="utcOffset" type="text" value="+08:00" maxlength="6" placeholder="+08:00" required /></div>`;
   }
@@ -760,7 +776,7 @@ function fieldHtml(f) {
 function collectInput(form, svc) {
   const input = {};
   if (svc.input.includes('birth')) {
-    input.birthDate = form.birthDate.value; input.birthTime = form.birthTime.value.trim(); input.utcOffset = form.utcOffset.value.trim();
+    input.birthDate = form.birthDate.value; input.birthTime = normalizeTime(form.birthTime.value); input.utcOffset = form.utcOffset.value.trim();
   }
   if (svc.input.includes('gender')) input.gender = form.gender.value;
   if (svc.input.includes('symbol')) input.symbol = form.symbol.value.trim().toUpperCase();
@@ -868,19 +884,13 @@ function bindAgent(id) {
   if (!svc) return;
   const form = $('#order-form');
   if (!form) return;
-  // 24h time mask: typing 1430 becomes 14:30 automatically (no colon key needed)
+  // Birth time: free-form text input (digits or HH:MM). Normalize on blur/submit;
+  // never rewrite while typing, so click-to-edit and backspace behave normally.
   const timeInput = form.querySelector('#f-birthTime');
   if (timeInput) {
-    timeInput.addEventListener('input', () => {
-      const d = timeInput.value.replace(/\D/g, '').slice(0, 4);
-      let v = d;
-      if (d.length === 3) v = '0' + d[0] + ':' + d.slice(1);
-      else if (d.length === 4) v = d.slice(0, 2) + ':' + d.slice(2);
-      if (v !== timeInput.value) timeInput.value = v;
-    });
-    timeInput.addEventListener('keydown', (ev) => {
-      if (ev.key === ':' || ev.key === '：') ev.preventDefault();
-    });
+    const fmt = () => { timeInput.value = normalizeTime(timeInput.value); };
+    timeInput.addEventListener('blur', fmt);
+    timeInput.addEventListener('change', fmt);
   }
   const err = $('#form-err'), ok = $('#form-ok'), btn = $('#pay-btn');
   form.addEventListener('submit', async (ev) => {
@@ -894,6 +904,9 @@ function bindAgent(id) {
         if (!okc) throw new Error(t('connectFirst'));
       }
       const input = collectInput(form, svc);
+      if (svc.input.includes('birth') && !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.birthTime || '')) {
+        throw new Error(state.lang === 'zh' ? '出生时间请填 24 小时制 HH:MM，例如 14:30' : 'Please enter birth time in 24-hour HH:MM, e.g. 14:30');
+      }
       const order = await api('POST', '/api/orders', { body: { serviceId: svc.id, input, wallet: state.wallet } });
       const token = order.token;
       window.__lastOrderToken = token; window.__lastOrderId = order.orderId; window.__lastOrder = { order, svc };
