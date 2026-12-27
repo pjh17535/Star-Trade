@@ -868,6 +868,20 @@ function bindAgent(id) {
   if (!svc) return;
   const form = $('#order-form');
   if (!form) return;
+  // 24h time mask: typing 1430 becomes 14:30 automatically (no colon key needed)
+  const timeInput = form.querySelector('#f-birthTime');
+  if (timeInput) {
+    timeInput.addEventListener('input', () => {
+      const d = timeInput.value.replace(/\D/g, '').slice(0, 4);
+      let v = d;
+      if (d.length === 3) v = '0' + d[0] + ':' + d.slice(1);
+      else if (d.length === 4) v = d.slice(0, 2) + ':' + d.slice(2);
+      if (v !== timeInput.value) timeInput.value = v;
+    });
+    timeInput.addEventListener('keydown', (ev) => {
+      if (ev.key === ':' || ev.key === '：') ev.preventDefault();
+    });
+  }
   const err = $('#form-err'), ok = $('#form-ok'), btn = $('#pay-btn');
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
