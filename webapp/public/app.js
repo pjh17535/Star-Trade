@@ -48,6 +48,11 @@ const T = {
     fieldBirthDate: 'Birth date', fieldBirthTime: 'Birth time (24h, HH:MM)', fieldUtcOffset: 'UTC offset', fieldGender: 'Gender',
     fieldSymbol: 'Symbol', fieldLocation: 'Birth city, country', fieldWish: 'Message',
     male: 'Male', female: 'Female', optional: 'optional',
+    fieldYear: 'Year', fieldMonth: 'Month', fieldDay: 'Day', fieldHour: 'Hour', fieldMinute: 'Minute',
+    hintBirthDate: 'Digits only — e.g. 1990 / 08 / 15', hintBirthTime: '24-hour clock, no AM/PM', hintUtcOffset: 'Time zone of the birthplace',
+    hintSymbol: 'e.g. BTC, ETH, SOL', hintLocation: 'City, Country', hintWish: 'Up to 500 characters',
+    errBirthDate: 'Enter a valid birth date (year 1900–2100).', errBirthTime: 'Enter birth time as 24-hour HH:MM (e.g. 14:30).',
+    errGender: 'Select gender.', errSymbol: 'Enter a coin symbol, e.g. BTC.', errLocation: 'Enter birth city and country.',
     usdcNeeded: 'You need Arc Testnet USDC (also used for gas).',
     willAppearInDestiny: 'If the payment already went through, the deliverable will appear in My Destiny automatically once the chain confirms.',
     connectFirst: 'Connect and sign in with your wallet first.',
@@ -88,6 +93,11 @@ const T = {
     fieldBirthDate: '出生日期', fieldBirthTime: '出生时间（24 小时制，HH:MM）', fieldUtcOffset: 'UTC 时区偏移', fieldGender: '性别',
     fieldSymbol: '币种代码', fieldLocation: '出生城市、国家', fieldWish: '留言内容',
     male: '男', female: '女', optional: '可选',
+    fieldYear: '年', fieldMonth: '月', fieldDay: '日', fieldHour: '时', fieldMinute: '分',
+    hintBirthDate: '只填数字，如 1990 / 08 / 15', hintBirthTime: '24 小时制，无上午下午', hintUtcOffset: '出生地所在时区',
+    hintSymbol: '如 BTC、ETH、SOL', hintLocation: '城市、国家', hintWish: '最多 500 字',
+    errBirthDate: '请填写有效的出生日期（年份 1900–2100）。', errBirthTime: '出生时间请填 24 小时制 HH:MM，例如 14:30。',
+    errGender: '请选择性别。', errSymbol: '请填写币种代码，如 BTC。', errLocation: '请填写出生城市和国家。',
     usdcNeeded: '需要 Arc 测试网 USDC（同时用作 gas）。',
     willAppearInDestiny: '若付款已经上链，交付物会在链上确认后自动出现在 My Destiny，无需停留等待。',
     connectFirst: '请先连接钱包并完成签名登录。',
@@ -727,7 +737,7 @@ function agentPage(id) {
         <p class="muted" style="font-size:13.5px">${esc(L(svc.intro))}</p>
         <div class="pricebar"><span>${t('price')}</span><strong>${esc(L(svc.price.display))} USDC</strong></div>
         <div class="muted" style="font-size:12px">${t('deliverableLang')}: ${svc.lang === 'zh-Hans' ? '中文' : 'English'}</div>
-        <form id="order-form" autocomplete="off">
+        <form id="order-form" autocomplete="off" novalidate>
           ${fields}
           <button class="btn primary" id="pay-btn" type="submit" style="width:100%;margin-top:20px">${t('createOrder')}</button>
           <div class="err" id="form-err"></div>
@@ -742,46 +752,202 @@ function agentPage(id) {
   </div>`;
 }
 
-function normalizeTime(raw) {
-  let v = String(raw || '').trim().replace(/\uFF1A/g, ':');
-  if (!v) return '';
-  if (/^\d{1,4}$/.test(v)) {
-    if (v.length === 1) v = '0' + v + ':00';
-    else if (v.length === 2) v = v + ':00';
-    else if (v.length === 3) v = '0' + v[0] + ':' + v.slice(1);
-    else v = v.slice(0, 2) + ':' + v.slice(2);
-  }
-  const m = /^(\d{1,2}):(\d{1,2})$/.exec(v);
-  if (!m) return v;
-  const h = Number(m[1]), mi = Number(m[2]);
-  if (h > 23 || mi > 59) return v;
-  return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
+const COIN_LIST = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'ADA', 'DOGE', 'DOT', 'MATIC', 'AVAX', 'UNI', 'LINK', 'ATOM', 'LTC', 'FIL', 'NEAR', 'APT', 'ARB', 'OP', 'SUI', 'PEPE'];
+
+function offsetLabel(mins) {
+  const sign = mins < 0 ? '-' : '+';
+  const a = Math.abs(mins);
+  return sign + String(Math.floor(a / 60)).padStart(2, '0') + ':' + String(a % 60).padStart(2, '0');
 }
+function offsetList() {
+  const set = new Set();
+  for (let m = -720; m <= 840; m += 30) set.add(offsetLabel(m));
+  ['-09:30', '+05:45', '+12:45', '+13:45'].forEach((x) => set.add(x));
+  const local = -new Date().getTimezoneOffset();
+  set.add(offsetLabel(local));
+  return [...set].sort((x, y) => Number(x.replace(':', '')) - Number(y.replace(':', '')));
+}
+function localOffset() { return offsetLabel(-new Date().getTimezoneOffset()); }
 
 function fieldHtml(f) {
   if (f === 'birth') {
-    return `<div class="row2">
-      <div><label for="f-birthDate">${t('fieldBirthDate')}</label><input id="f-birthDate" name="birthDate" type="date" min="1900-01-01" max="2100-12-31" required /></div>
-      <div><label for="f-birthTime">${t('fieldBirthTime')}</label><input id="f-birthTime" name="birthTime" type="text" inputmode="numeric" maxlength="5" placeholder="14:30" title="24-hour time: type 1430 or 14:30 (00:00-23:59)" required autocomplete="off" /></div>
+    const offs = offsetList();
+    const def = localOffset();
+    return `<div class="field">
+      <label>${t('fieldBirthDate')}</label>
+      <div class="seg" data-seg="date">
+        <input name="birthYear" inputmode="numeric" maxlength="4" placeholder="YYYY" aria-label="${t('fieldYear')}" autocomplete="bday-year" required />
+        <span class="seg-sep">/</span>
+        <input name="birthMonth" inputmode="numeric" maxlength="2" placeholder="MM" aria-label="${t('fieldMonth')}" autocomplete="bday-month" data-pad="1" required />
+        <span class="seg-sep">/</span>
+        <input name="birthDay" inputmode="numeric" maxlength="2" placeholder="DD" aria-label="${t('fieldDay')}" autocomplete="bday-day" data-pad="1" required />
+      </div>
+      <div class="hint">${t('hintBirthDate')}</div>
     </div>
-    <div><label for="f-utcOffset">${t('fieldUtcOffset')}</label><input id="f-utcOffset" name="utcOffset" type="text" value="+08:00" maxlength="6" placeholder="+08:00" required /></div>`;
+    <div class="field">
+      <label>${t('fieldBirthTime')}</label>
+      <div class="seg seg-time" data-seg="time">
+        <input name="birthHour" inputmode="numeric" maxlength="2" placeholder="HH" aria-label="${t('fieldHour')}" data-pad="1" required />
+        <span class="seg-sep">:</span>
+        <input name="birthMinute" inputmode="numeric" maxlength="2" placeholder="MM" aria-label="${t('fieldMinute')}" data-pad="1" required />
+      </div>
+      <div class="hint">${t('hintBirthTime')}</div>
+    </div>
+    <div class="field">
+      <label for="f-utcOffset">${t('fieldUtcOffset')}</label>
+      <select id="f-utcOffset" name="utcOffset" required>${offs.map((o) => `<option value="${o}"${o === def ? ' selected' : ''}>UTC${o}</option>`).join('')}</select>
+      <div class="hint">${t('hintUtcOffset')}</div>
+    </div>`;
   }
-  if (f === 'gender') return `<div><label for="f-gender">${t('fieldGender')}</label><select id="f-gender" name="gender" required><option value="">—</option><option value="male">${t('male')}</option><option value="female">${t('female')}</option></select></div>`;
-  if (f === 'symbol') return `<div><label for="f-symbol">${t('fieldSymbol')}</label><input id="f-symbol" name="symbol" type="text" maxlength="16" placeholder="BTC" required /></div>`;
-  if (f === 'location') return `<div><label for="f-location">${t('fieldLocation')}</label><input id="f-location" name="location" type="text" maxlength="80" placeholder="Shanghai, China" required /></div>`;
-  if (f === 'wish') return `<div><label for="f-wish">${t('fieldWish')} <span class="muted">(${t('optional')})</span></label><textarea id="f-wish" name="wish" rows="3" maxlength="500"></textarea></div>`;
+  if (f === 'gender') {
+    return `<div class="field">
+      <label>${t('fieldGender')}</label>
+      <div class="chips" role="radiogroup" aria-label="${t('fieldGender')}">
+        <label class="chip opt"><input type="radio" name="gender" value="male" required /><span>${t('male')}</span></label>
+        <label class="chip opt"><input type="radio" name="gender" value="female" required /><span>${t('female')}</span></label>
+      </div>
+    </div>`;
+  }
+  if (f === 'symbol') {
+    return `<div class="field">
+      <label for="f-symbol">${t('fieldSymbol')}</label>
+      <div class="chips coin-chips">${COIN_LIST.slice(0, 8).map((c) => `<button type="button" class="chip coin" data-coin="${c}"><span>${c}</span></button>`).join('')}</div>
+      <input id="f-symbol" name="symbol" type="text" maxlength="16" placeholder="BTC" autocapitalize="characters" spellcheck="false" required />
+      <div class="hint">${t('hintSymbol')}</div>
+    </div>`;
+  }
+  if (f === 'location') {
+    return `<div class="field">
+      <label for="f-location">${t('fieldLocation')}</label>
+      <input id="f-location" name="location" type="text" maxlength="80" placeholder="Shanghai, China" required />
+      <div class="hint">${t('hintLocation')}</div>
+    </div>`;
+  }
+  if (f === 'wish') {
+    return `<div class="field">
+      <label for="f-wish">${t('fieldWish')} <span class="muted">(${t('optional')})</span></label>
+      <textarea id="f-wish" name="wish" rows="3" maxlength="500"></textarea>
+      <div class="hint"><span id="wish-count">0</span>/500 · ${t('hintWish')}</div>
+    </div>`;
+  }
   return '';
 }
 
+// Segmented inputs (bank/medical-app pattern): type digits only, auto-advance between boxes,
+// backspace returns to the previous box, paste distributes digits, no delimiters to type.
+function bindSegmented(root) {
+  root.querySelectorAll('.seg').forEach((seg) => {
+    const boxes = [...seg.querySelectorAll('input')];
+    boxes.forEach((box, i) => {
+      const width = Number(box.getAttribute('maxlength')) || 2;
+      box.addEventListener('input', () => {
+        const digits = box.value.replace(/\D/g, '').slice(0, width);
+        if (digits !== box.value) box.value = digits;
+        if (i === boxes.length - 1) {
+          // last box of this segment: move into the next segment when it completes
+          if (digits.length === width) {
+            const segs = [...root.querySelectorAll('.seg')];
+            const nextSeg = segs[segs.indexOf(seg) + 1];
+            const nextBox = nextSeg && nextSeg.querySelector('input');
+            if (nextBox) nextBox.focus();
+          }
+          return;
+        }
+        // auto-advance when the value cannot grow further: full width, or a leading digit
+        // that already makes the next digit impossible (e.g. month 8 -> 08, day 4 -> 04)
+        const first = digits[0];
+        const impossible = width === 2 && digits.length === 1 && (
+          (box.name === 'birthMonth' && first > '1') ||
+          (box.name === 'birthDay' && first > '3') ||
+          (box.name === 'birthHour' && first > '2')
+        );
+        if (digits.length === width || impossible) {
+          if (impossible) box.value = digits.padStart(2, '0');
+          boxes[i + 1].focus();
+        }
+      });
+      box.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Backspace' && box.value === '' && i > 0) { boxes[i - 1].focus(); ev.preventDefault(); }
+        if (ev.key === 'ArrowLeft' && i > 0 && box.selectionStart === 0) { boxes[i - 1].focus(); ev.preventDefault(); }
+        if (ev.key === 'ArrowRight' && i < boxes.length - 1 && box.selectionStart === box.value.length) { boxes[i + 1].focus(); ev.preventDefault(); }
+      });
+      box.addEventListener('paste', (ev) => {
+        const text = (ev.clipboardData || window.clipboardData).getData('text') || '';
+        const digits = text.replace(/\D/g, '');
+        if (!digits) return;
+        ev.preventDefault();
+        let pos = 0;
+        for (let j = i; j < boxes.length && pos < digits.length; j++) {
+          const w = Number(boxes[j].getAttribute('maxlength')) || 2;
+          boxes[j].value = digits.slice(pos, pos + w);
+          pos += w;
+        }
+        const next = boxes.find((b) => !b.value) || boxes[boxes.length - 1];
+        next.focus();
+      });
+      box.addEventListener('blur', () => {
+        if (box.dataset.pad === '1' && box.value && box.value.length < width) box.value = box.value.padStart(width, '0');
+      });
+      box.addEventListener('focus', () => { try { box.select(); } catch {} });
+    });
+  });
+  const wish = root.querySelector('#f-wish');
+  if (wish) {
+    const c = root.querySelector('#wish-count');
+    const upd = () => { if (c) c.textContent = String(wish.value.length); };
+    wish.addEventListener('input', upd); upd();
+  }
+  const sym = root.querySelector('#f-symbol');
+  if (sym) sym.addEventListener('blur', () => { sym.value = sym.value.trim().toUpperCase(); });
+  root.querySelectorAll('[data-coin]').forEach((b) => {
+    b.addEventListener('click', () => {
+      if (!sym) return;
+      sym.value = b.dataset.coin;
+      root.querySelectorAll('[data-coin]').forEach((x) => x.classList.toggle('on', x === b));
+      sym.focus();
+    });
+    if (sym && sym.value && sym.value.toUpperCase() === b.dataset.coin) b.classList.add('on');
+  });
+  if (sym) sym.addEventListener('input', () => {
+    root.querySelectorAll('[data-coin]').forEach((x) => x.classList.toggle('on', x.dataset.coin === sym.value.trim().toUpperCase()));
+  });
+}
+
+function validateInput(input, svc) {
+  if (svc.input.includes('birth')) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input.birthDate || '');
+    if (!m) return t('errBirthDate');
+    const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+    if (y < 1900 || y > 2100 || mo < 1 || mo > 12 || d < 1) return t('errBirthDate');
+    const leap = y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if (d > days[mo - 1]) return t('errBirthDate');
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(input.birthTime || '')) return t('errBirthTime');
+    if (!/^[+-]\d{2}:\d{2}$/.test(input.utcOffset || '')) return t('errUtcOffset');
+  }
+  if (svc.input.includes('gender') && !input.gender) return t('errGender');
+  if (svc.input.includes('symbol') && !/^[A-Z0-9][A-Z0-9.\-]{0,14}$/.test(input.symbol || '')) return t('errSymbol');
+  if (svc.input.includes('location') && (input.location || '').length < 2) return t('errLocation');
+  return null;
+}
+
 function collectInput(form, svc) {
+  const el = (name) => form.elements[name];
   const input = {};
   if (svc.input.includes('birth')) {
-    input.birthDate = form.birthDate.value; input.birthTime = normalizeTime(form.birthTime.value); input.utcOffset = form.utcOffset.value.trim();
+    const y = (el('birthYear')?.value || '').trim();
+    const mo = (el('birthMonth')?.value || '').trim();
+    const d = (el('birthDay')?.value || '').trim();
+    const hh = (el('birthHour')?.value || '').trim();
+    const mm = (el('birthMinute')?.value || '').trim();
+    input.birthDate = y && mo && d ? `${y.padStart(4, '0')}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}` : '';
+    input.birthTime = hh && mm ? `${hh.padStart(2, '0')}:${mm.padStart(2, '0')}` : '';
+    input.utcOffset = el('utcOffset')?.value || '';
   }
-  if (svc.input.includes('gender')) input.gender = form.gender.value;
-  if (svc.input.includes('symbol')) input.symbol = form.symbol.value.trim().toUpperCase();
-  if (svc.input.includes('location')) input.location = form.location.value.trim();
-  if (svc.input.includes('wish')) input.wish = form.wish.value.trim();
+  if (svc.input.includes('gender')) input.gender = el('gender')?.value || '';
+  if (svc.input.includes('symbol')) input.symbol = (el('symbol')?.value || '').trim().toUpperCase();
+  if (svc.input.includes('location')) input.location = (el('location')?.value || '').trim();
+  if (svc.input.includes('wish')) input.wish = (el('wish')?.value || '').trim();
   return input;
 }
 
@@ -884,14 +1050,7 @@ function bindAgent(id) {
   if (!svc) return;
   const form = $('#order-form');
   if (!form) return;
-  // Birth time: free-form text input (digits or HH:MM). Normalize on blur/submit;
-  // never rewrite while typing, so click-to-edit and backspace behave normally.
-  const timeInput = form.querySelector('#f-birthTime');
-  if (timeInput) {
-    const fmt = () => { timeInput.value = normalizeTime(timeInput.value); };
-    timeInput.addEventListener('blur', fmt);
-    timeInput.addEventListener('change', fmt);
-  }
+  bindSegmented(form);
   const err = $('#form-err'), ok = $('#form-ok'), btn = $('#pay-btn');
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -904,9 +1063,8 @@ function bindAgent(id) {
         if (!okc) throw new Error(t('connectFirst'));
       }
       const input = collectInput(form, svc);
-      if (svc.input.includes('birth') && !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.birthTime || '')) {
-        throw new Error(state.lang === 'zh' ? '出生时间请填 24 小时制 HH:MM，例如 14:30' : 'Please enter birth time in 24-hour HH:MM, e.g. 14:30');
-      }
+      const bad = validateInput(input, svc);
+      if (bad) throw new Error(bad);
       const order = await api('POST', '/api/orders', { body: { serviceId: svc.id, input, wallet: state.wallet } });
       const token = order.token;
       window.__lastOrderToken = token; window.__lastOrderId = order.orderId; window.__lastOrder = { order, svc };

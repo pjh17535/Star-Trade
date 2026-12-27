@@ -151,3 +151,23 @@ footer.foot .row{display:flex;gap:18px;flex-wrap:wrap;justify-content:space-betw
 
 .row3{display:grid;grid-template-columns:1.25fr .7fr .7fr;gap:14px}
 @media (max-width:900px){.row3{grid-template-columns:1fr}}
+
+/* Segmented date/time inputs (bank/medical app pattern) */
+.field{margin-bottom:14px}
+.field > label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:6px}
+.seg{display:flex;align-items:center;gap:6px}
+.seg input{width:64px;text-align:center;padding:11px 6px;letter-spacing:.5px;font-variant-numeric:tabular-nums}
+.seg input[name="birthYear"]{width:84px}
+.seg-time input{width:72px}
+.seg .seg-sep{color:var(--muted);font-size:15px;user-select:none}
+.hint{font-size:11.5px;color:var(--muted);margin-top:5px}
+.chips{display:flex;gap:10px;flex-wrap:wrap}
+.chip{position:relative;cursor:pointer}
+.chip input{position:absolute;opacity:0;pointer-events:none}
+.chip.opt span{display:inline-block;padding:10px 18px;border-radius:10px;border:1px solid var(--line);background:#0a1322;color:var(--text);font-size:14px}
+.chip input:checked + span{border-color:var(--gold);color:var(--gold);background:rgba(232,177,75,.08)}
+.chip input:focus-visible + span{outline:2px solid var(--gold);outline-offset:2px}
+.coin-chips{margin-bottom:8px}
+.chip.coin{border:1px solid var(--line);border-radius:9px;background:#0a1322;color:var(--muted);padding:7px 11px;font-size:12.5px;font-family:inherit;cursor:pointer}
+.chip.coin.on{border-color:var(--gold);color:var(--gold);background:rgba(232,177,75,.08)}
+.chip.coin span{padding:0;border:0;background:none;color:inherit;font-size:inherit}
