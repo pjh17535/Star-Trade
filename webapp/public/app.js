@@ -224,7 +224,7 @@ function openDeliverableModal(d, { auto = false } = {}) {
       </div>
       <div class="modal-body"><div class="report-md">${md(d.content)}</div></div>
       <div class="modal-foot">
-        <a class="btn primary" href="${d.pdfUrl || ('/api/deliverables/' + d.id + '/pdf')}" target="_blank" rel="noopener">${t('downloadPdf')}</a>
+        <a class="btn primary" href="${esc(d.pdfUrl || ('/api/deliverables/' + d.id + '/pdf'))}" target="_blank" rel="noopener">${t('downloadPdf')}</a>
         <button class="btn ghost" data-act="copy-report">${t('copy')}</button>
         <button class="btn ghost" data-act="close-modal">✕</button>
       </div>
@@ -452,7 +452,7 @@ function walletPage() {
         ${me.deliverables.map((d) => { const svc = state.services.find((s) => s.id === d.service_id); return `<tr>
           <td>${esc(d.title)}</td><td>${esc(svc ? L(svc.name) : d.service_id)}</td><td>${new Date(d.created_at).toLocaleDateString()}</td><td>${d.lang === 'zh-Hans' ? '中文' : 'EN'}</td>
           <td style="white-space:nowrap"><button class="btn ghost" data-act="open-doc" data-id="${d.id}">${t('viewDoc')}</button>
-          <a class="btn ghost" href="/api/deliverables/${d.id}/pdf" target="_blank" rel="noopener">PDF</a></td></tr>`; }).join('')}
+          <a class="btn ghost" href="${d.pdfUrl}" target="_blank" rel="noopener">PDF</a></td></tr>`; }).join('')}
       </tbody></table>`}
     </div>
     <div class="card">
@@ -903,7 +903,7 @@ function bindAgent(id) {
     const act = ev.target?.dataset?.act; if (!act) return;
     if (act === 'reopen') {
       const d = await api('GET', '/api/deliverables/' + ev.target.dataset.id);
-      openDeliverableModal({ ...d, pdfUrl: '/api/deliverables/' + d.id + '/pdf' });
+      openDeliverableModal(d);
     }
   });
 }
@@ -925,7 +925,7 @@ function render() {
   if (path.startsWith('/agent/')) bindAgent(path.slice('/agent/'.length));
   if (path === '/wallet') {
     $$('[data-act="open-doc"]').forEach((b) => b.addEventListener('click', async () => {
-      try { const d = await api('GET', '/api/deliverables/' + b.dataset.id); openDeliverableModal({ ...d, pdfUrl: '/api/deliverables/' + d.id + '/pdf' }); } catch (e) { toast(e.message); }
+      try { const d = await api('GET', '/api/deliverables/' + b.dataset.id); openDeliverableModal(d); } catch (e) { toast(e.message); }
     }));
   }
   window.scrollTo(0, 0);

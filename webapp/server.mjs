@@ -2,7 +2,7 @@
 // 8 services, real on-chain USDC payment, deliverable web modal + document + PDF.
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
-import { randomBytes, randomUUID, timingSafeEqual, createHash } from 'node:crypto';
+import { randomBytes, randomUUID, timingSafeEqual, createHash, createHmac } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { readFileSync, existsSync, mkdirSync, appendFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -91,6 +91,39 @@ for (const [c, t] of Object.entries(cols)) { try { db.exec(`ALTER TABLE orders A
 const log = (event, meta = {}) => {
   try { appendFileSync(join(DATA, 'events.log'), JSON.stringify({ t: new Date().toISOString(), event, ...meta }) + '\n'); } catch {}
 };
+
+// ---------- signed download links ----------
+function getSecret() {
+  let r = db.prepare("SELECT v FROM meta WHERE k='dl_secret'").get();
+  if (!r) {
+    const v = randomBytes(32).toString('hex');
+    db.prepare("INSERT INTO meta (k,v) VALUES ('dl_secret',?) ON CONFLICT(k) DO NOTHING").run(v);
+    r = db.prepare("SELECT v FROM meta WHERE k='dl_secret'").get();
+  }
+  return r.v;
+}
+function signDownload(deliverableId, wallet, ttlMs = 7 * 86400 * 1000) {
+  const exp = Date.now() + ttlMs;
+  const sig = createHmac('sha256', getSecret()).update(`${deliverableId}|${wallet}|${exp}`).digest('hex').slice(0, 32);
+  return `${exp}.${sig}`;
+}
+function verifyDownload(deliverableId, wallet, k) {
+  try {
+    const [exp, sig] = String(k || '').split('.');
+    if (!exp || !sig || Number(exp) < Date.now()) return false;
+    const want = createHmac('sha256', getSecret()).update(`${deliverableId}|${wallet}|${exp}`).digest('hex').slice(0, 32);
+    return sig.length === want.length && timingSafeEqual(Buffer.from(sig), Buffer.from(want));
+  } catch { return false; }
+}
+function deliverableAccess(req, d, path) {
+  const wallet = authWallet(req);
+  if (wallet && wallet === d.wallet) return true;
+  const k = new URL(req.url, 'http://localhost').searchParams.get('k');
+  return verifyDownload(d.id, d.wallet, k);
+}
+function signedPdfUrl(d) {
+  return `/api/deliverables/${d.id}/pdf?k=${signDownload(d.id, d.wallet || '')}`;
+}
 
 // ---------- rate limiting ----------
 const buckets = new Map();
@@ -343,10 +376,10 @@ const stripMd = (t) => t
   .replace(/```[\s\S]*?```/g, (m) => m.replace(/```[a-z]*\n?/g, ''))
   .replace(/\*\*(.*?)\*\*/g, '$1').replace(/^#{1,6}\s*/gm, '').replace(/\|/g, ' | ');
 
-function buildPdf(deliverable, svc, input, res) {
+function buildPdf(deliverable, svc, input, res, disposition = 'attachment') {
   res.writeHead(200, {
     'content-type': 'application/pdf',
-    'content-disposition': `attachment; filename="startrade-${deliverable.id}.pdf"`,
+    'content-disposition': `${disposition}; filename="startrade-${deliverable.id}.pdf"`,
     'cache-control': 'no-store',
   });
   const doc = new PDFDocument({ size: 'A4', margins: { top: 64, bottom: 64, left: 56, right: 56 }, info: { Title: deliverable.title || 'StarTrade Report', Author: 'StarTrade' } });
@@ -475,7 +508,8 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && path === '/api/me') {
       const wallet = authWallet(req);
       if (!wallet) return send(res, 401, { error: { code: 'unauthorized', message: 'Connect and sign in with your wallet.' } });
-      const dels = db.prepare('SELECT id, order_id, service_id, title, lang, created_at, length(content) AS chars FROM deliverables WHERE wallet = ? ORDER BY created_at DESC LIMIT 200').all(wallet);
+      const dels = db.prepare('SELECT id, order_id, service_id, title, lang, created_at, length(content) AS chars FROM deliverables WHERE wallet = ? ORDER BY created_at DESC LIMIT 200').all(wallet)
+        .map((x) => ({ ...x, pdfUrl: signedPdfUrl({ id: x.id, wallet }) }));
       const orders = db.prepare('SELECT * FROM orders WHERE wallet = ? ORDER BY created_at DESC LIMIT 200').all(wallet);
       const totalPaid = orders.filter((o) => o.paid_at).reduce((s, o) => s + Number(BigInt(o.price_units || '0')), 0);
       let balances = null;
@@ -533,7 +567,7 @@ const server = createServer(async (req, res) => {
       return send(res, 201, { ...orderView(row), token });
     }
 
-    const om = /^\/api\/orders\/(ord_[a-f0-9]{18})(?:\/(tx|deliverable))?$/.exec(path);
+    const om = /^\/api\/orders\/(ord_[a-f0-9]{18})(?:\/(tx|deliverable(?:\/pdf)?))?$/.exec(path);
     if (om) {
       const id = om[1], action = om[2];
       const auth = req.headers.authorization || '';
@@ -541,18 +575,20 @@ const server = createServer(async (req, res) => {
       const row = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
       if (!row || !tokenEq(token, row.token)) return send(res, 404, { error: { code: 'not_found', message: 'Order not found.' } });
       if (req.method === 'GET' && !action) return send(res, 200, orderView(row));
-      if (req.method === 'GET' && action === 'deliverable') {
+      if (req.method === 'GET' && action && action.startsWith('deliverable')) {
         if (row.status !== 'REPORT_READY' || !row.deliverable_id) return send(res, 409, { error: { code: 'not_ready', message: 'Deliverable is not ready.' }, status: row.status });
         const d = db.prepare('SELECT * FROM deliverables WHERE id = ?').get(row.deliverable_id);
         if (!d) return send(res, 404, { error: { code: 'not_found', message: 'Deliverable missing.' } });
         const svc = SERVICE_BY_ID[d.service_id];
+        let dInput = {}; try { dInput = JSON.parse(d.input_json || '{}'); } catch {}
+        if (action === 'deliverable/pdf') return buildPdf(d, svc, dInput, res);
         let input = {}; try { input = JSON.parse(d.input_json || '{}'); } catch {}
         let meta = {}; try { meta = JSON.parse(d.meta_json || '{}'); } catch {}
         return send(res, 200, {
           id: d.id, orderId: d.order_id, serviceId: d.service_id, title: d.title, lang: d.lang,
           content: d.content, input, createdAt: new Date(d.created_at).toISOString(),
           model: meta.model || null, provider: meta.provider || null,
-          pdfUrl: `/api/orders/${id}/deliverable/pdf`,
+          pdfUrl: signedPdfUrl(d),
           service: { id: svc.id, name: svc.name, lang: svc.lang },
           notes: ['Generated by a live AI agent for this order. Not reviewed by a human; not financial advice.'],
         });
@@ -579,17 +615,16 @@ const server = createServer(async (req, res) => {
       }
     }
 
-    const dm = /^\/api\/deliverables\/(del_[a-f0-9]{16})(?:\/pdf)?$/.exec(path);
+    const dm = /^\/api\/deliverables\/(del_[a-f0-9]{16})(\/pdf)?$/.exec(path);
     if (dm && req.method === 'GET') {
-      const wallet = authWallet(req);
-      if (!wallet) return send(res, 401, { error: { code: 'unauthorized', message: 'Sign in with the owning wallet.' } });
       const d = db.prepare('SELECT * FROM deliverables WHERE id = ?').get(dm[1]);
-      if (!d || d.wallet !== wallet) return send(res, 404, { error: { code: 'not_found', message: 'Deliverable not found for this wallet.' } });
+      if (!d) return send(res, 404, { error: { code: 'not_found', message: 'Deliverable not found.' } });
+      if (!deliverableAccess(req, d, path)) return send(res, 401, { error: { code: 'unauthorized', message: 'Sign in with the owning wallet.' } });
       const svc = SERVICE_BY_ID[d.service_id];
       let input = {}; try { input = JSON.parse(d.input_json || '{}'); } catch {}
-      if (path.endsWith('/pdf')) return buildPdf(d, svc, input, res);
+      if (dm[2] === '/pdf') { const inline = new URL(req.url, 'http://localhost').searchParams.get('inline') === '1'; return buildPdf(d, svc, input, res, inline ? 'inline' : 'attachment'); }
       let meta = {}; try { meta = JSON.parse(d.meta_json || '{}'); } catch {}
-      return send(res, 200, { id: d.id, orderId: d.order_id, serviceId: d.service_id, title: d.title, lang: d.lang, content: d.content, input, createdAt: new Date(d.created_at).toISOString(), model: meta.model || null, provider: meta.provider || null, service: { id: svc.id, name: svc.name, lang: svc.lang } });
+      return send(res, 200, { id: d.id, orderId: d.order_id, serviceId: d.service_id, title: d.title, lang: d.lang, content: d.content, input, createdAt: new Date(d.created_at).toISOString(), model: meta.model || null, provider: meta.provider || null, pdfUrl: signedPdfUrl(d), service: { id: svc.id, name: svc.name, lang: svc.lang } });
     }
 
     if (req.method === 'GET' && path === '/deploy') {
