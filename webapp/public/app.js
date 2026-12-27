@@ -45,7 +45,7 @@ const T = {
     docsTitle: 'Documents & links', docsSub: 'Whitepaper, repository, contract addresses and the user guide',
     userguideTitle: 'User guide',
     txSubmitted: 'Transaction submitted. Verifying…',
-    fieldBirthDate: 'Birth date', fieldBirthTime: 'Birth time (24h)', fieldBirthHour: 'Hour (00–23)', fieldBirthMinute: 'Minute (00–59)', fieldUtcOffset: 'UTC offset', fieldGender: 'Gender',
+    fieldBirthDate: 'Birth date', fieldBirthTime: 'Birth time (24h, HH:MM)', fieldUtcOffset: 'UTC offset', fieldGender: 'Gender',
     fieldSymbol: 'Symbol', fieldLocation: 'Birth city, country', fieldWish: 'Message',
     male: 'Male', female: 'Female', optional: 'optional',
     usdcNeeded: 'You need Arc Testnet USDC (also used for gas).',
@@ -85,7 +85,7 @@ const T = {
     docsTitle: '文档与链接', docsSub: '白皮书、代码仓库、合约地址与使用文档',
     userguideTitle: '使用文档',
     txSubmitted: '交易已提交，正在验证…',
-    fieldBirthDate: '出生日期', fieldBirthTime: '出生时间（24 小时制）', fieldBirthHour: '时（00–23）', fieldBirthMinute: '分（00–59）', fieldUtcOffset: 'UTC 时区偏移', fieldGender: '性别',
+    fieldBirthDate: '出生日期', fieldBirthTime: '出生时间（24 小时制，HH:MM）', fieldUtcOffset: 'UTC 时区偏移', fieldGender: '性别',
     fieldSymbol: '币种代码', fieldLocation: '出生城市、国家', fieldWish: '留言内容',
     male: '男', female: '女', optional: '可选',
     usdcNeeded: '需要 Arc 测试网 USDC（同时用作 gas）。',
@@ -744,12 +744,9 @@ function agentPage(id) {
 
 function fieldHtml(f) {
   if (f === 'birth') {
-    const hh = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
-    const mm = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
-    return `<div class="row3">
+    return `<div class="row2">
       <div><label for="f-birthDate">${t('fieldBirthDate')}</label><input id="f-birthDate" name="birthDate" type="date" min="1900-01-01" max="2100-12-31" required /></div>
-      <div><label for="f-birthHour">${t('fieldBirthHour')}</label><select id="f-birthHour" name="birthHour" required><option value="">--</option>${hh.map((h) => `<option value="${h}">${h}</option>`).join('')}</select></div>
-      <div><label for="f-birthMinute">${t('fieldBirthMinute')}</label><select id="f-birthMinute" name="birthMinute" required><option value="">--</option>${mm.map((m) => `<option value="${m}">${m}</option>`).join('')}</select></div>
+      <div><label for="f-birthTime">${t('fieldBirthTime')}</label><input id="f-birthTime" name="birthTime" type="text" inputmode="numeric" maxlength="5" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" placeholder="14:30" title="24-hour time, HH:MM (00:00-23:59)" required autocomplete="off" /></div>
     </div>
     <div><label for="f-utcOffset">${t('fieldUtcOffset')}</label><input id="f-utcOffset" name="utcOffset" type="text" value="+08:00" maxlength="6" placeholder="+08:00" required /></div>`;
   }
@@ -763,7 +760,7 @@ function fieldHtml(f) {
 function collectInput(form, svc) {
   const input = {};
   if (svc.input.includes('birth')) {
-    input.birthDate = form.birthDate.value; input.birthTime = form.birthHour.value + ':' + form.birthMinute.value; input.utcOffset = form.utcOffset.value.trim();
+    input.birthDate = form.birthDate.value; input.birthTime = form.birthTime.value.trim(); input.utcOffset = form.utcOffset.value.trim();
   }
   if (svc.input.includes('gender')) input.gender = form.gender.value;
   if (svc.input.includes('symbol')) input.symbol = form.symbol.value.trim().toUpperCase();
@@ -772,6 +769,23 @@ function collectInput(form, svc) {
   return input;
 }
 
+async function waitReceipt(hash, timeoutMs = 180000) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      const res = await fetch(state.chain.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getTransactionReceipt', params: [hash] }) });
+      const j = await res.json();
+      if (j.result) return j.result;
+    } catch {}
+    if (Date.now() >= deadline) return null;
+    await new Promise((z) => setTimeout(z, 2000));
+  }
+}
+async function rpcCall(to, data) {
+  const res = await fetch(state.chain.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to, data }, 'latest'] }) });
+  const j = await res.json();
+  return j.result || '0x';
+}
 async function payWithWallet(order, svc) {
   const e = eth();
   if (!e) throw new Error(t('walletNoWallet'));
@@ -782,13 +796,19 @@ async function payWithWallet(order, svc) {
   const pad = (n) => n.toString(16).padStart(64, '0');
   if (state.payContract) {
     const c = state.payContract.toLowerCase();
-    // 1) approve contract for the exact price
-    const approveData = '0x095ea7b3' + c.replace(/^0x/, '').padStart(64, '0') + pad(units);
-    const h1 = await e.request({ method: 'eth_sendTransaction', params: [{ from, to: usdc, data: approveData }] });
-    let r1 = null;
-    for (let i = 0; i < 60 && !r1; i++) { await new Promise((z) => setTimeout(z, 1500)); r1 = await e.request({ method: 'eth_getTransactionReceipt', params: [h1] }); }
-    if (!r1 || r1.status !== '0x1') throw new Error('USDC approval failed');
-    // 2) pay(orderRef, slot)
+    // check allowance first: skip the approve step when it already covers this order
+    let allowanceOk = false;
+    try {
+      const data = '0xdd62ed3e' + from.slice(2).toLowerCase().padStart(64, '0') + c.slice(2).padStart(64, '0');
+      allowanceOk = BigInt(await rpcCall(usdc, data)) >= units;
+    } catch {}
+    if (!allowanceOk) {
+      const approveData = '0x095ea7b3' + c.replace(/^0x/, '').padStart(64, '0') + pad(units);
+      const h1 = await e.request({ method: 'eth_sendTransaction', params: [{ from, to: usdc, data: approveData }] });
+      const r1 = await waitReceipt(h1, 180000);
+      if (!r1 || r1.status !== '0x1') throw new Error('USDC approval failed');
+    }
+    // pay(orderRef, slot): requested immediately after the approval confirms
     const ref = (order.orderRef || '0x' + order.orderId).replace(/^0x/, '').padStart(64, '0').slice(0, 64);
     const payData = '0xb12137eb' + ref + pad(BigInt(svc.slot));
     return e.request({ method: 'eth_sendTransaction', params: [{ from, to: state.payContract, data: payData }] });
@@ -862,7 +882,7 @@ function bindAgent(id) {
       const input = collectInput(form, svc);
       const order = await api('POST', '/api/orders', { body: { serviceId: svc.id, input, wallet: state.wallet } });
       const token = order.token;
-      window.__lastOrderToken = token; window.__lastOrderId = order.orderId;
+      window.__lastOrderToken = token; window.__lastOrderId = order.orderId; window.__lastOrder = { order, svc };
       renderFlow(svc, order, 'order', t('orderCreated'));
       btn.textContent = t('paying');
       let txHash = null;
@@ -944,6 +964,23 @@ document.addEventListener('click', async (ev) => {
   if (!act) return;
   if (act === 'lang') { state.lang = state.lang === 'en' ? 'zh' : 'en'; localStorage.setItem('st_lang', state.lang); render(); }
   else if (act === 'connect') { const ok = await connectWallet(); if (ok) { await refreshMe(); render(); } }
+  else if (act === 'pay-again') {
+    const ctx = window.__lastOrder; if (!ctx) return;
+    const btn = $('#pay-btn'); const err = $('#form-err');
+    try {
+      if (btn) { btn.disabled = true; btn.textContent = t('paying'); }
+      const txHash = await payWithWallet(ctx.order, ctx.svc);
+      renderFlow(ctx.svc, ctx.order, 'verify', t('txSubmitted'));
+      let o = null, lastErr = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try { o = await api('POST', `/api/orders/${ctx.order.orderId}/tx`, { token: window.__lastOrderToken, body: { txHash } }); break; }
+        catch (e2) { lastErr = e2; if (e2.code === 'tx_not_found' && attempt < 2) { await new Promise((r) => setTimeout(r, 4000)); continue; } break; }
+      }
+      if (!o) { renderFlow(ctx.svc, ctx.order, 'verify', (lastErr?.message || 'Verification failed') + ' — ' + t('willAppearInDestiny')); return; }
+      renderFlow(ctx.svc, o, 'generating', t('verified'));
+      pollOrder(ctx.order.orderId, window.__lastOrderToken, ctx.svc);
+    } catch (e) { if (err) err.textContent = e.message || 'Error'; if (btn) { btn.disabled = false; btn.textContent = t('createOrder'); } }
+  }
   else if (act === 'disconnect') disconnect();
   else if (act === 'wallet') navigate('/wallet');
   else if (act === 'close-modal') closeModal();
