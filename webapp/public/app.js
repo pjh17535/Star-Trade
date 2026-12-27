@@ -45,10 +45,12 @@ const T = {
     docsTitle: 'Documents & links', docsSub: 'Whitepaper, repository, contract addresses and the user guide',
     userguideTitle: 'User guide',
     txSubmitted: 'Transaction submitted. Verifying…',
-    fieldBirthDate: 'Birth date', fieldBirthTime: 'Birth time (24h)', fieldUtcOffset: 'UTC offset', fieldGender: 'Gender',
+    fieldBirthDate: 'Birth date', fieldBirthTime: 'Birth time (24h)', fieldBirthHour: 'Hour (00–23)', fieldBirthMinute: 'Minute (00–59)', fieldUtcOffset: 'UTC offset', fieldGender: 'Gender',
     fieldSymbol: 'Symbol', fieldLocation: 'Birth city, country', fieldWish: 'Message',
     male: 'Male', female: 'Female', optional: 'optional',
     usdcNeeded: 'You need Arc Testnet USDC (also used for gas).',
+    willAppearInDestiny: 'If the payment already went through, the deliverable will appear in My Destiny automatically once the chain confirms.',
+    connectFirst: 'Connect and sign in with your wallet first.',
   },
   zh: {
     nav: ['首页', '服务', '我的命盘', '白皮书', '文档'],
@@ -83,10 +85,12 @@ const T = {
     docsTitle: '文档与链接', docsSub: '白皮书、代码仓库、合约地址与使用文档',
     userguideTitle: '使用文档',
     txSubmitted: '交易已提交，正在验证…',
-    fieldBirthDate: '出生日期', fieldBirthTime: '出生时间（24 小时制）', fieldUtcOffset: 'UTC 时区偏移', fieldGender: '性别',
+    fieldBirthDate: '出生日期', fieldBirthTime: '出生时间（24 小时制）', fieldBirthHour: '时（00–23）', fieldBirthMinute: '分（00–59）', fieldUtcOffset: 'UTC 时区偏移', fieldGender: '性别',
     fieldSymbol: '币种代码', fieldLocation: '出生城市、国家', fieldWish: '留言内容',
     male: '男', female: '女', optional: '可选',
     usdcNeeded: '需要 Arc 测试网 USDC（同时用作 gas）。',
+    willAppearInDestiny: '若付款已经上链，交付物会在链上确认后自动出现在 My Destiny，无需停留等待。',
+    connectFirst: '请先连接钱包并完成签名登录。',
   },
 };
 const t = (k) => (T[state.lang] && T[state.lang][k] !== undefined ? T[state.lang][k] : T.en[k] ?? k);
@@ -137,7 +141,9 @@ async function connectWallet({ silent = false } = {}) {
   if (!addr) return false;
   state.wallet = addr.toLowerCase();
   localStorage.setItem('st_wallet', state.wallet);
-  if (!state.token) {
+  await refreshMe();
+  if (!state.me) {
+    state.token = null; localStorage.removeItem('st_token');
     try {
       const { nonce, message } = await api('POST', '/api/auth/nonce', { body: { address: state.wallet } });
       const signature = await e.request({ method: 'personal_sign', params: [message, addr] });
@@ -145,12 +151,16 @@ async function connectWallet({ silent = false } = {}) {
       state.token = r.token; localStorage.setItem('st_token', r.token);
       await refreshMe();
     } catch (err) { if (!silent) toast(err.message || 'Sign-in failed'); }
-  } else { await refreshMe(); }
-  return true;
+  }
+  return !!state.me;
 }
 async function refreshMe() {
   if (!state.token) { state.me = null; return; }
-  try { state.me = await api('GET', '/api/me'); } catch { state.me = null; }
+  try { state.me = await api('GET', '/api/me'); }
+  catch (e) {
+    state.me = null;
+    if (e && e.status === 401) { state.token = null; localStorage.removeItem('st_token'); }
+  }
 }
 function disconnect() {
   state.wallet = null; state.token = null; state.me = null;
@@ -734,9 +744,12 @@ function agentPage(id) {
 
 function fieldHtml(f) {
   if (f === 'birth') {
-    return `<div class="row2">
+    const hh = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+    const mm = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+    return `<div class="row3">
       <div><label for="f-birthDate">${t('fieldBirthDate')}</label><input id="f-birthDate" name="birthDate" type="date" min="1900-01-01" max="2100-12-31" required /></div>
-      <div><label for="f-birthTime">${t('fieldBirthTime')}</label><input id="f-birthTime" name="birthTime" type="time" required /></div>
+      <div><label for="f-birthHour">${t('fieldBirthHour')}</label><select id="f-birthHour" name="birthHour" required><option value="">--</option>${hh.map((h) => `<option value="${h}">${h}</option>`).join('')}</select></div>
+      <div><label for="f-birthMinute">${t('fieldBirthMinute')}</label><select id="f-birthMinute" name="birthMinute" required><option value="">--</option>${mm.map((m) => `<option value="${m}">${m}</option>`).join('')}</select></div>
     </div>
     <div><label for="f-utcOffset">${t('fieldUtcOffset')}</label><input id="f-utcOffset" name="utcOffset" type="text" value="+08:00" maxlength="6" placeholder="+08:00" required /></div>`;
   }
@@ -750,7 +763,7 @@ function fieldHtml(f) {
 function collectInput(form, svc) {
   const input = {};
   if (svc.input.includes('birth')) {
-    input.birthDate = form.birthDate.value; input.birthTime = form.birthTime.value; input.utcOffset = form.utcOffset.value.trim();
+    input.birthDate = form.birthDate.value; input.birthTime = form.birthHour.value + ':' + form.birthMinute.value; input.utcOffset = form.utcOffset.value.trim();
   }
   if (svc.input.includes('gender')) input.gender = form.gender.value;
   if (svc.input.includes('symbol')) input.symbol = form.symbol.value.trim().toUpperCase();
@@ -841,10 +854,10 @@ function bindAgent(id) {
     err.textContent = ''; ok.textContent = '';
     btn.disabled = true; btn.textContent = t('creating');
     try {
-      if (!state.wallet) {
+      if (!state.wallet || !state.me) {
         btn.textContent = t('paying');
         const okc = await connectWallet({ silent: true });
-        if (!okc) throw new Error(t('walletNoWallet'));
+        if (!okc) throw new Error(t('connectFirst'));
       }
       const input = collectInput(form, svc);
       const order = await api('POST', '/api/orders', { body: { serviceId: svc.id, input, wallet: state.wallet } });
@@ -862,10 +875,17 @@ function bindAgent(id) {
       }
       renderFlow(svc, order, 'verify', t('txSubmitted'));
       btn.textContent = t('verifying');
-      let o;
-      try { o = await api('POST', `/api/orders/${order.orderId}/tx`, { token, body: { txHash } }); }
-      catch (e2) {
-        renderFlow(svc, order, 'verify', e2.message || 'Verification failed');
+      let o = null, lastErr = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try { o = await api('POST', `/api/orders/${order.orderId}/tx`, { token, body: { txHash } }); break; }
+        catch (e2) {
+          lastErr = e2;
+          if (e2.code === 'tx_not_found' && attempt < 2) { await new Promise((r) => setTimeout(r, 4000)); continue; }
+          break;
+        }
+      }
+      if (!o) {
+        renderFlow(svc, order, 'verify', (lastErr?.message || 'Verification failed') + ' — ' + t('willAppearInDestiny'));
         btn.disabled = false; btn.textContent = t('createOrder');
         return;
       }
@@ -951,12 +971,13 @@ async function boot() {
     const r = await api('GET', '/api/services');
     state.services = r.services; state.chain = r.chain; state.payTo = r.payTo; state.payContract = r.payContract; state.base = r.base;
   } catch (e) { document.getElementById('app').innerHTML = '<div class="wrap sect"><h2>Service unavailable</h2></div>'; return; }
+  if (state.token) await refreshMe();
   if (window.ethereum) {
     try {
       const accts = await window.ethereum.request({ method: 'eth_accounts' });
       if (accts && accts[0] && localStorage.getItem('st_wallet') === accts[0].toLowerCase()) {
         state.wallet = accts[0].toLowerCase();
-        await refreshMe();
+        if (!state.token) await refreshMe();
       }
     } catch {}
   }

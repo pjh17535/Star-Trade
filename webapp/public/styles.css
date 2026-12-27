@@ -148,3 +148,6 @@ footer.foot .row{display:flex;gap:18px;flex-wrap:wrap;justify-content:space-betw
 .stat-card .val{font-size:26px;font-weight:700;color:var(--gold2);margin-top:4px;line-height:1.2}
 .stat-card .sub{font-size:12px;color:var(--muted);margin-top:4px}
 @media (max-width:900px){.balance-grid{grid-template-columns:1fr}}
+
+.row3{display:grid;grid-template-columns:1.25fr .7fr .7fr;gap:14px}
+@media (max-width:900px){.row3{grid-template-columns:1fr}}

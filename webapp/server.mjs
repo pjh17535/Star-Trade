@@ -72,6 +72,10 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS meta (
+  k TEXT PRIMARY KEY,
+  v TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS nonces (
   wallet TEXT PRIMARY KEY,
   nonce TEXT NOT NULL,
@@ -174,11 +178,16 @@ async function rpc(method, params) {
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 const pad32 = (addr) => '0x' + addr.toLowerCase().replace(/^0x/, '').padStart(64, '0');
 
-async function verifyPayment(txHash, minUnits) {
+async function verifyPayment(txHash, minUnits, waitMs = 0) {
   if (typeof txHash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(txHash)) return { ok: false, code: 'invalid_tx_hash' };
-  let receipt;
-  try { receipt = await rpc('eth_getTransactionReceipt', [txHash]); } catch { return { ok: false, code: 'rpc_unavailable' }; }
-  if (!receipt) return { ok: false, code: 'tx_not_found' };
+  let receipt = null;
+  const deadline = Date.now() + Math.max(0, waitMs || 0);
+  for (;;) {
+    try { receipt = await rpc('eth_getTransactionReceipt', [txHash]); } catch { receipt = null; }
+    if (receipt) break;
+    if (Date.now() >= deadline) return { ok: false, code: 'tx_not_found' };
+    await new Promise((r) => setTimeout(r, 2500));
+  }
   if (receipt.status !== '0x1') return { ok: false, code: 'tx_failed' };
   const logs = Array.isArray(receipt.logs) ? receipt.logs : [];
   let total = 0n;
@@ -204,6 +213,44 @@ function pump() {
     runAgent(id).catch((e) => log('worker_error', { id, err: String(e).slice(0, 160) })).finally(() => { running -= 1; pump(); });
   }
 }
+const EXPLORER_API = 'https://explorer.testnet.arc.io/api/v2';
+const PAY_SELECTOR = '0xb12137eb';
+let reconciling = false;
+async function creditOrderFromChain(orderId, txHash, value, via) {
+  const upd = db.prepare("UPDATE orders SET status='QUEUED', tx_hash=?, paid_at=? WHERE id=? AND status='AWAITING_PAYMENT'").run(txHash, Date.now(), orderId);
+  if (upd.changes === 1) { log('payment_verified', { id: orderId, value: String(value), via }); enqueue(orderId); }
+}
+async function reconcilePayments() {
+  if (!PAY_CONTRACT || reconciling) return;
+  reconciling = true;
+  try {
+    const pend = db.prepare("SELECT id, price_units FROM orders WHERE status='AWAITING_PAYMENT'").all();
+    if (!pend.length) return;
+    const byRef = new Map(pend.map((o) => ['0x' + createHash('sha256').update(o.id).digest('hex'), o]));
+    let url = `${EXPLORER_API}/addresses/${PAY_CONTRACT}/transactions`;
+    for (let page = 0; page < 5 && url; page++) {
+      const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+      if (!res.ok) throw new Error('explorer_http_' + res.status);
+      const j = await res.json();
+      for (const it of j.items || []) {
+        if (it.status !== 'ok') continue;
+        const raw = (it.raw_input || '').toLowerCase();
+        if (!raw.startsWith(PAY_SELECTOR)) continue;
+        const ref = '0x' + raw.slice(10, 74);
+        const row = byRef.get(ref);
+        if (!row) continue;
+        const v = await verifyPayment(it.hash, BigInt(row.price_units || 100000n), 15000);
+        if (v.ok) { await creditOrderFromChain(row.id, it.hash, v.value, 'OrderPaid'); byRef.delete(ref); }
+      }
+      const np = j.next_page_params;
+      url = np ? `${EXPLORER_API}/addresses/${PAY_CONTRACT}/transactions?` + new URLSearchParams(Object.entries(np).map(([k, v]) => [k, String(v)])).toString() : null;
+    }
+  } catch (e) {
+    log('reconcile_error', { err: String(e).slice(0, 200) });
+  } finally { reconciling = false; }
+}
+setInterval(() => { reconcilePayments().catch(() => {}); }, 15000).unref();
+
 function extractMeta(stdout) {
   try {
     const doc = JSON.parse(stdout);
@@ -287,6 +334,7 @@ function runAgent(orderId) {
   });
 }
 for (const r of db.prepare("SELECT id FROM orders WHERE status = 'QUEUED'").all()) enqueue(r.id);
+reconcilePayments().catch(() => {});
 
 // ---------- pdf ----------
 const CJK_FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc';
@@ -414,11 +462,11 @@ const server = createServer(async (req, res) => {
       const wallet = normAddr(body.address);
       if (!wallet || typeof body.signature !== 'string') return send(res, 400, { error: { code: 'invalid_request', message: 'Address and signature are required.' } });
       const n = db.prepare('SELECT * FROM nonces WHERE wallet = ?').get(wallet);
-      if (!n || Date.now() - n.created_at > 10 * 60 * 1000) return send(res, 400, { error: { code: 'nonce_expired', message: 'Sign-in request expired. Try again.' } });
+      if (!n || Date.now() - n.created_at > 10 * 60 * 1000) { log('auth_failed', { code: 'nonce_expired' }); return send(res, 400, { error: { code: 'nonce_expired', message: 'Sign-in request expired. Try again.' } }); }
       const message = `StarTrade wants you to sign in with your wallet:\n${wallet}\n\nNonce: ${n.nonce}`;
       let valid = false;
       try { valid = await verifyMessage({ address: wallet, message, signature: body.signature }); } catch { valid = false; }
-      if (!valid) return send(res, 401, { error: { code: 'bad_signature', message: 'Signature verification failed.' } });
+      if (!valid) { log('auth_failed', { code: 'bad_signature' }); return send(res, 401, { error: { code: 'bad_signature', message: 'Signature verification failed.' } }); }
       db.prepare('DELETE FROM nonces WHERE wallet = ?').run(wallet);
       const token = randomBytes(32).toString('hex');
       db.prepare('INSERT INTO sessions (token, wallet, created_at, expires_at) VALUES (?,?,?,?)').run(token, wallet, Date.now(), Date.now() + 30 * 86400 * 1000);
@@ -521,7 +569,7 @@ const server = createServer(async (req, res) => {
         const used = db.prepare('SELECT id FROM orders WHERE tx_hash = ?').get(txHash);
         if (used && used.id !== id) return send(res, 409, { error: { code: 'tx_already_used', message: 'This transaction was already used.' } });
         const need = BigInt(row.price_units || SERVICE_BY_ID[row.service_id]?.price || 100000n);
-        const v = await verifyPayment(txHash, need);
+        const v = await verifyPayment(txHash, need, 45000);
         if (!v.ok) { log('payment_rejected', { id, code: v.code }); return send(res, 402, { error: { code: v.code, message: 'Payment could not be verified on Arc.' } }); }
         let upd;
         try { upd = db.prepare("UPDATE orders SET status='QUEUED', tx_hash=?, paid_at=? WHERE id=? AND status='AWAITING_PAYMENT'").run(txHash, Date.now(), id); }
