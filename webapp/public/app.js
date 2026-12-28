@@ -6,7 +6,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const state = {
   lang: localStorage.getItem('st_lang') || 'en',
   services: [], chain: null, payTo: null, payContract: null, base: '',
-  wallet: null, token: localStorage.getItem('st_token') || null, me: null,
+  wallet: localStorage.getItem('st_wallet') || null, token: localStorage.getItem('st_token') || null, me: null,
   route: location.pathname,
 };
 
@@ -25,7 +25,7 @@ const T = {
     inputNeeded: 'Input needed', features: 'What you get', how: 'How it works', deliverableLang: 'Report language',
     walletTitle: 'My Destiny', walletSub: 'Your connected wallet, balances, activity and delivered documents',
     notConnected: 'No wallet connected', notConnectedSub: 'Connect a wallet and sign a message to open your personal page. Signing is free and does not send a transaction.',
-    connectBtn: 'Connect wallet', disconnect: 'Disconnect',
+    connectBtn: 'Connect wallet', disconnect: 'Disconnect', copyAddress: 'Copy address', copied: 'Address copied',
     statsOrders: 'Orders', statsDocs: 'Documents', statsPaid: 'Paid', statsAddress: 'Address',
     balanceUsdc: 'USDC balance', balanceNative: 'Native (gas)',
     activity: 'Activity', documents: 'Delivered documents', noActivity: 'No orders yet. Pick a service from the home page.',
@@ -70,7 +70,7 @@ const T = {
     inputNeeded: '所需输入', features: '交付内容', how: '实现原理', deliverableLang: '报告语言',
     walletTitle: '我的命盘', walletSub: '钱包状态、余额、交互记录与交付文档',
     notConnected: '尚未连接钱包', notConnectedSub: '连接钱包并签名即可打开个人页面。签名免费，不会发起交易。',
-    connectBtn: '连接钱包', disconnect: '断开连接',
+    connectBtn: '连接钱包', disconnect: '断开连接', copyAddress: '复制地址', copied: '地址已复制',
     statsOrders: '订单数', statsDocs: '文档数', statsPaid: '已支付', statsAddress: '地址',
     balanceUsdc: 'USDC 余额', balanceNative: '原生币（gas）',
     activity: '交互记录', documents: '交付文档', noActivity: '暂无订单。请从首页选择一项服务。',
@@ -149,7 +149,14 @@ async function connectWallet({ silent = false } = {}) {
   if (!e) { if (!silent) toast(t('walletNoWallet')); return false; }
   const [addr] = await e.request({ method: 'eth_requestAccounts' });
   if (!addr) return false;
-  state.wallet = addr.toLowerCase();
+  const next = addr.toLowerCase();
+  // A session token belongs to exactly one wallet. Switching accounts must drop the old
+  // token and ask for a fresh signature, otherwise the previous wallet's history is shown.
+  if (state.wallet !== next || (state.me && String(state.me.wallet || '').toLowerCase() !== next)) {
+    state.token = null; state.me = null;
+    localStorage.removeItem('st_token');
+  }
+  state.wallet = next;
   localStorage.setItem('st_wallet', state.wallet);
   await refreshMe();
   if (!state.me) {
@@ -166,10 +173,30 @@ async function connectWallet({ silent = false } = {}) {
 }
 async function refreshMe() {
   if (!state.token) { state.me = null; return; }
-  try { state.me = await api('GET', '/api/me'); }
+  try {
+    const me = await api('GET', '/api/me');
+    const meWallet = String(me.wallet || '').toLowerCase();
+    if (state.wallet && meWallet !== state.wallet) {
+      // Stale token from a different wallet: discard it instead of showing foreign data.
+      state.me = null; state.token = null; localStorage.removeItem('st_token');
+      return;
+    }
+    if (meWallet) { state.wallet = meWallet; localStorage.setItem('st_wallet', meWallet); }
+    state.me = me;
+  }
   catch (e) {
     state.me = null;
     if (e && e.status === 401) { state.token = null; localStorage.removeItem('st_token'); }
+  }
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch {}
+    ta.remove(); return ok;
   }
 }
 function disconnect() {
@@ -178,7 +205,17 @@ function disconnect() {
   render();
 }
 function walletButton() {
-  if (state.wallet && state.me) return `<button class="wbtn connected" data-act="wallet">● ${short(state.wallet)}</button>`;
+  if (state.wallet && state.me) {
+    return `<details class="wmenu">
+      <summary class="wbtn connected" title="${esc(state.wallet)}">● ${short(state.wallet)} <span class="caret">▾</span></summary>
+      <div class="wmenu-pop">
+        <div class="wmenu-addr mono">${esc(state.wallet)}</div>
+        <button type="button" data-act="copy-wallet">${t('copyAddress')}</button>
+        <button type="button" data-act="wallet">${t('walletTitle')}</button>
+        <button type="button" data-act="disconnect" class="danger">${t('disconnect')}</button>
+      </div>
+    </details>`;
+  }
   return `<button class="wbtn" data-act="connect">${t('connect')}</button>`;
 }
 
@@ -452,7 +489,8 @@ function walletPage() {
       </div>
       <div class="stat-card">
         <div class="lbl">${t('statsAddress')}</div>
-        <div class="mono" style="margin-top:8px">${esc(me.wallet)}</div>
+        <div class="mono" style="margin-top:8px;word-break:break-all">${esc(me.wallet)}</div>
+        <div style="margin-top:8px"><button class="btn ghost" data-act="copy-wallet">${t('copyAddress')}</button></div>
         <div class="sub">${t('balanceNative')}: ${me.balances ? (Number(me.balances.native) / 1e18).toFixed(4) : '—'}</div>
       </div>
     </div>
@@ -1143,6 +1181,7 @@ function navigate(path) {
   render();
 }
 document.addEventListener('click', async (ev) => {
+  if (!ev.target.closest('details.wmenu')) document.querySelectorAll('details.wmenu[open]').forEach((d) => { d.open = false; });
   const nav = ev.target.closest('[data-nav]');
   if (nav) { ev.preventDefault(); navigate(nav.getAttribute('href')); return; }
   const act = ev.target.closest('[data-act]')?.dataset.act;
@@ -1165,6 +1204,11 @@ document.addEventListener('click', async (ev) => {
       renderFlow(ctx.svc, o, 'generating', t('verified'));
       pollOrder(ctx.order.orderId, window.__lastOrderToken, ctx.svc);
     } catch (e) { if (err) err.textContent = e.message || 'Error'; if (btn) { btn.disabled = false; btn.textContent = t('createOrder'); } }
+  }
+  else if (act === 'copy-wallet') {
+    document.querySelectorAll('details.wmenu[open]').forEach((d) => { d.open = false; });
+    const ok = await copyText(state.wallet || '');
+    toast(ok ? t('copied') : (state.wallet || ''));
   }
   else if (act === 'disconnect') disconnect();
   else if (act === 'wallet') navigate('/wallet');
@@ -1193,15 +1237,30 @@ async function boot() {
     const r = await api('GET', '/api/services');
     state.services = r.services; state.chain = r.chain; state.payTo = r.payTo; state.payContract = r.payContract; state.base = r.base;
   } catch (e) { document.getElementById('app').innerHTML = '<div class="wrap sect"><h2>Service unavailable</h2></div>'; return; }
-  if (state.token) await refreshMe();
+  if (state.token) {
+    if (!state.wallet) { state.token = null; localStorage.removeItem('st_token'); }
+    else await refreshMe();
+  }
   if (window.ethereum) {
     try {
       const accts = await window.ethereum.request({ method: 'eth_accounts' });
-      if (accts && accts[0] && localStorage.getItem('st_wallet') === accts[0].toLowerCase()) {
-        state.wallet = accts[0].toLowerCase();
-        if (!state.token) await refreshMe();
+      const active = accts && accts[0] ? accts[0].toLowerCase() : null;
+      if (state.wallet && active !== state.wallet) {
+        // Browser account changed since last visit: do not show the previous wallet's data.
+        state.wallet = null; state.token = null; state.me = null;
+        localStorage.removeItem('st_token'); localStorage.removeItem('st_wallet');
       }
     } catch {}
+    if (typeof window.ethereum.on === 'function') {
+      window.ethereum.on('accountsChanged', (accts) => {
+        const active = accts && accts[0] ? accts[0].toLowerCase() : null;
+        if (active !== state.wallet) {
+          state.wallet = null; state.token = null; state.me = null;
+          localStorage.removeItem('st_token'); localStorage.removeItem('st_wallet');
+          render();
+        }
+      });
+    }
   }
   render();
 }
